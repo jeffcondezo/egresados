@@ -26,14 +26,6 @@ body.egresado-dashboard-body {
   color: var(--dash-text);
 }
 
-body.gestor-dashboard-body {
-  --dash-bg: #f6f4ff;
-  --dash-panel: #4c1d95;
-  --dash-panel-soft: #6d28d9;
-  --dash-accent: #7c3aed;
-  --dash-accent-soft: #ede9fe;
-}
-
 .egresado-dashboard {
   min-height: 100vh;
   display: grid;

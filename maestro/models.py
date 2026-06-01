@@ -82,9 +82,23 @@ class Encuesta(models.Model):
         (ALCANCE_TODOS, 'Todos los egresados'),
         (ALCANCE_ESCUELA, 'Solo una escuela'),
     ]
+    NIVEL_PREGRADO = 'pregrado'
+    NIVEL_POSGRADO = 'posgrado'
+    NIVEL_SEGUNDA_ESPECIALIDAD = 'segunda_especialidad'
+    NIVEL_CHOICES = [
+        (NIVEL_PREGRADO, 'Pregrado'),
+        (NIVEL_POSGRADO, 'Posgrado'),
+        (NIVEL_SEGUNDA_ESPECIALIDAD, 'Segunda especialidad'),
+    ]
 
     titulo = models.CharField('Título', max_length=200)
     descripcion = models.TextField('Descripción', blank=True)
+    nivel = models.CharField(
+        'Dirigida a',
+        max_length=30,
+        choices=NIVEL_CHOICES,
+        default=NIVEL_PREGRADO,
+    )
     estado = models.CharField(
         'Estado',
         max_length=20,
@@ -190,6 +204,13 @@ class Pregunta(models.Model):
         null=True,
     )
     obligatoria = models.BooleanField('Obligatoria', default=True)
+    alcance = models.CharField(
+        'Alcance',
+        max_length=20,
+        choices=Encuesta.ALCANCE_CHOICES,
+        default=Encuesta.ALCANCE_TODOS,
+    )
+    escuela = models.CharField('Escuela', max_length=180, blank=True)
 
     class Meta:
         verbose_name = 'Pregunta'
@@ -205,6 +226,21 @@ class Pregunta(models.Model):
     def requiere_filas_matriz(self) -> bool:
         return self.tipo == self.TIPO_MATRIZ_SELECCION
 
+    def visible_para_egresado(self, egresado: 'Egresado') -> bool:
+        if self.alcance == Encuesta.ALCANCE_TODOS:
+            return True
+        if self.alcance != Encuesta.ALCANCE_ESCUELA:
+            return False
+        escuela_pregunta = normalizar_escuela(self.escuela)
+        escuela_egresado = normalizar_escuela(egresado.escuela)
+        return bool(escuela_pregunta) and escuela_pregunta == escuela_egresado
+
+    @property
+    def alcance_display(self) -> str:
+        if self.alcance == Encuesta.ALCANCE_ESCUELA and self.escuela:
+            return f'Escuela: {self.escuela}'
+        return 'Todas las escuelas'
+
     def clean(self) -> None:
         super().clean()
         if self.tipo == self.TIPO_TEXTO_CORTO:
@@ -212,6 +248,10 @@ class Pregunta(models.Model):
                 raise ValidationError(
                     {'texto_maximo': 'Indique un máximo de caracteres mayor a cero.'}
                 )
+        if self.alcance == Encuesta.ALCANCE_ESCUELA and not (self.escuela or '').strip():
+            raise ValidationError({'escuela': 'Seleccione la escuela para esta pregunta.'})
+        if self.alcance == Encuesta.ALCANCE_TODOS:
+            self.escuela = ''
 
     def save(self, *args, **kwargs) -> None:
         if self.tipo != self.TIPO_TEXTO_CORTO:
@@ -271,6 +311,78 @@ class FilaMatrizPregunta(models.Model):
         if self.orden is None:
             self.orden = 1
         super().save(*args, **kwargs)
+
+
+class ReglaOcultacionPregunta(models.Model):
+    encuesta = models.ForeignKey(
+        Encuesta,
+        on_delete=models.CASCADE,
+        related_name='reglas_ocultacion',
+        verbose_name='Encuesta',
+    )
+    pregunta_disparadora = models.ForeignKey(
+        Pregunta,
+        on_delete=models.CASCADE,
+        related_name='reglas_como_disparador',
+        verbose_name='Pregunta disparadora',
+    )
+    opcion = models.ForeignKey(
+        OpcionPregunta,
+        on_delete=models.CASCADE,
+        related_name='reglas_ocultacion',
+        verbose_name='Opción',
+    )
+    preguntas_ocultas = models.ManyToManyField(
+        Pregunta,
+        related_name='oculta_por_reglas',
+        verbose_name='Preguntas a ocultar',
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name = 'Regla de ocultación'
+        verbose_name_plural = 'Reglas de ocultación'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['pregunta_disparadora', 'opcion'],
+                name='uniq_regla_ocultacion_disparador_opcion',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.pregunta_disparadora} → {self.opcion.texto}'
+
+    def clean(self) -> None:
+        super().clean()
+        if not self.pregunta_disparadora_id:
+            return
+        if self.pregunta_disparadora.tipo != Pregunta.TIPO_SELECCION_UNICA:
+            raise ValidationError(
+                {'pregunta_disparadora': 'Solo preguntas de selección única pueden ser disparadoras.'}
+            )
+        if self.opcion_id and self.opcion.pregunta_id != self.pregunta_disparadora_id:
+            raise ValidationError({'opcion': 'La opción no pertenece a la pregunta disparadora.'})
+        if self.encuesta_id and self.pregunta_disparadora.encuesta_id != self.encuesta_id:
+            raise ValidationError({'pregunta_disparadora': 'La pregunta no pertenece a esta encuesta.'})
+        if self.pk:
+            orden_disparador = self.pregunta_disparadora.orden
+            for pregunta in self.preguntas_ocultas.all():
+                if pregunta.encuesta_id != self.encuesta_id:
+                    raise ValidationError(
+                        {'preguntas_ocultas': f'«{pregunta.titulo}» no pertenece a esta encuesta.'}
+                    )
+                if pregunta.orden <= orden_disparador:
+                    raise ValidationError(
+                        {
+                            'preguntas_ocultas': (
+                                f'«{pregunta.titulo}» debe estar después de la pregunta disparadora.'
+                            )
+                        }
+                    )
+                if pregunta.pk == self.pregunta_disparadora_id:
+                    raise ValidationError(
+                        {'preguntas_ocultas': 'No puede ocultar la pregunta disparadora.'}
+                    )
 
 
 class RespuestaEncuesta(models.Model):

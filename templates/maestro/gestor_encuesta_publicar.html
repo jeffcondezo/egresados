@@ -3,6 +3,15 @@
 {% block dashboard_title %}Gestores · Publicar encuesta{% endblock %}
 {% block dashboard_heading %}Publicar: {{ encuesta.titulo }}{% endblock %}
 {% block dashboard_subtitle %}Defina el alcance de la encuesta antes de publicarla. No podrá editarla después.{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Publicar</span>
+</nav>
+{% endblock %}
 {% block dashboard_content %}
 <link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
 <section class="egresado-card egresado-card--wide">

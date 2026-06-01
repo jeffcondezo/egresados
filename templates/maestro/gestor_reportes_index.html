@@ -1,0 +1,55 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Reportes{% endblock %}
+{% block dashboard_heading %}Reportes{% endblock %}
+{% block dashboard_subtitle %}Revise resultados de encuestas y descargue reportes con filtros.{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Encuestas publicadas</h3>
+            <p class="egresado-card__text">{{ encuestas|length }} encuesta{{ encuestas|length|pluralize }}.</p>
+        </div>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuestas_lista' %}">Ir a encuestas</a>
+    </div>
+
+    {% if encuestas %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Título</th>
+                    <th>Nivel</th>
+                    <th>Alcance</th>
+                    <th>Preguntas</th>
+                    <th>Actualizada</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for encuesta in encuestas %}
+                <tr>
+                    <td>{{ encuesta.titulo }}</td>
+                    <td><span class="encuesta-badge encuesta-badge--nivel">{{ encuesta.get_nivel_display }}</span></td>
+                    <td><span class="encuesta-badge encuesta-badge--alcance">{{ encuesta.alcance_display }}</span></td>
+                    <td>{{ encuesta.num_preguntas }}</td>
+                    <td>{{ encuesta.actualizado_en|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Ver reporte</a>
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_reporte_excel' encuesta.pk %}">Excel</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="egresado-empty-state">
+        <p class="egresado-empty-state__text">Aún no hay encuestas publicadas para reportar.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+

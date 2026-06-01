@@ -1,0 +1,349 @@
+/* Panel de gestores — identidad institucional UNHEVAL (navy + teal) */
+
+body.gestor-dashboard-body {
+  --dash-bg: #e8eef5;
+  --dash-panel: #0b1f3a;
+  --dash-panel-soft: #123a5c;
+  --dash-card: #ffffff;
+  --dash-text: #0f172a;
+  --dash-muted: #64748b;
+  --dash-line: #cbd5e1;
+  --dash-accent: #0d9488;
+  --dash-accent-soft: #ccfbf1;
+  --dash-shadow: 0 18px 45px rgba(11, 31, 58, 0.08);
+  --dash-radius: 18px;
+  --dash-radius-sm: 12px;
+  --gestor-sidebar-width: 280px;
+}
+
+body.gestor-dashboard-body .egresado-dashboard {
+  grid-template-columns: var(--gestor-sidebar-width) 1fr;
+}
+
+body.gestor-dashboard-body .egresado-sidebar {
+  background: linear-gradient(180deg, var(--dash-panel) 0%, var(--dash-panel-soft) 55%, #0c4a6e 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 1.5rem 1rem;
+  z-index: 40;
+}
+
+body.gestor-dashboard-body .gestor-sidebar__brand-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+body.gestor-dashboard-body .gestor-sidebar__escudo {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.2));
+}
+
+body.gestor-dashboard-body .gestor-sidebar__brand-text {
+  min-width: 0;
+}
+
+body.gestor-dashboard-body .egresado-sidebar__title {
+  font-size: 1.1rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+body.gestor-dashboard-body .egresado-sidebar__link {
+  position: relative;
+  padding-left: 0.85rem;
+  transition: background 0.15s ease;
+}
+
+body.gestor-dashboard-body .egresado-sidebar__link-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex-shrink: 0;
+  opacity: 0.88;
+}
+
+body.gestor-dashboard-body .egresado-sidebar__link-icon svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body.gestor-dashboard-body .egresado-sidebar__link--active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+body.gestor-dashboard-body .egresado-sidebar__link--active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--dash-accent);
+}
+
+body.gestor-dashboard-body .egresado-sidebar__footer {
+  font-size: 0.85rem;
+}
+
+body.gestor-dashboard-body .egresado-main {
+  background: var(--dash-bg);
+  min-height: 100vh;
+}
+
+body.gestor-dashboard-body .egresado-topbar {
+  background: var(--dash-card);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-radius);
+  padding: 1.1rem 1.35rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 4px 18px rgba(11, 31, 58, 0.04);
+}
+
+body.gestor-dashboard-body .egresado-topbar__title {
+  font-size: 1.45rem;
+  color: var(--dash-panel);
+}
+
+body.gestor-dashboard-body .egresado-usermenu[open] .egresado-userbox {
+  box-shadow: 0 12px 32px rgba(13, 148, 136, 0.18);
+}
+
+.gestor-sidebar-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+  background: var(--dash-card);
+  color: var(--dash-panel);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gestor-sidebar-toggle svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.gestor-sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 31, 58, 0.45);
+  z-index: 30;
+}
+
+.gestor-topbar__start {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+body.gestor-dashboard-body .egresado-hero,
+body.gestor-dashboard-body .gestor-hero {
+  background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 48%, #e0f2fe 100%);
+  border: 1px solid var(--dash-line);
+  border-left: 4px solid var(--dash-accent);
+}
+
+body.gestor-dashboard-body .gestor-hero__title {
+  color: var(--dash-panel);
+}
+
+body.gestor-dashboard-body .egresado-grid--gestor-home {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.gestor-quick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  height: 100%;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.gestor-quick-card:hover {
+  border-color: rgba(13, 148, 136, 0.35);
+  box-shadow: 0 14px 36px rgba(11, 31, 58, 0.1);
+}
+
+.gestor-quick-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 12px;
+  background: var(--dash-accent-soft);
+  color: var(--dash-accent);
+}
+
+.gestor-quick-card__icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gestor-quick-card__desc {
+  margin: 0;
+  color: var(--dash-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  flex: 1;
+}
+
+.gestor-quick-card__action {
+  margin-top: auto;
+}
+
+.gestor-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 1rem 1.25rem;
+  align-items: end;
+}
+
+.gestor-filter-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  justify-content: flex-end;
+}
+
+body.gestor-dashboard-body .egresado-table th {
+  background: #f1f5f9;
+  color: var(--dash-panel);
+  font-weight: 700;
+}
+
+body.gestor-dashboard-body .egresado-table tbody tr:hover {
+  background: #f0fdfa;
+}
+
+body.gestor-dashboard-body .egresado-btn--primary {
+  box-shadow: 0 10px 22px rgba(13, 148, 136, 0.24);
+}
+
+body.gestor-dashboard-body .egresado-btn--primary:hover {
+  filter: brightness(1.05);
+}
+
+body.gestor-dashboard-body .egresado-message {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+body.gestor-dashboard-body .egresado-message--warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+body.gestor-dashboard-body .egresado-empty-state::before {
+  content: "📋";
+  display: block;
+  font-size: 1.75rem;
+  margin-bottom: 0.65rem;
+  opacity: 0.65;
+}
+
+.gestor-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+  font-size: 0.85rem;
+  color: var(--dash-muted);
+}
+
+.gestor-breadcrumb a {
+  color: var(--dash-accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.gestor-breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.gestor-breadcrumb__sep {
+  opacity: 0.5;
+}
+
+@media (max-width: 980px) {
+  body.gestor-dashboard-body .egresado-dashboard {
+    grid-template-columns: 1fr;
+  }
+
+  .gestor-sidebar-toggle {
+    display: inline-flex;
+  }
+
+  body.gestor-dashboard-body .egresado-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(var(--gestor-sidebar-width), 88vw);
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    overflow-y: auto;
+  }
+
+  body.gestor-dashboard-body.gestor-sidebar-open .egresado-sidebar {
+    transform: translateX(0);
+  }
+
+  body.gestor-dashboard-body.gestor-sidebar-open .gestor-sidebar-backdrop {
+    display: block;
+  }
+
+  body.gestor-dashboard-body .egresado-main {
+    padding-top: 1rem;
+  }
+}
+
+@media (max-width: 900px) {
+  body.gestor-dashboard-body .egresado-grid--gestor-home {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .gestor-filter-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .gestor-filter-bar__actions {
+    justify-content: stretch;
+  }
+
+  .gestor-filter-bar__actions .egresado-btn {
+    flex: 1;
+  }
+}

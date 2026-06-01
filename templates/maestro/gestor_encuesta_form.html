@@ -2,8 +2,16 @@
 {% load static %}
 {% block dashboard_title %}Gestores · {% if es_edicion %}Editar encuesta{% else %}Nueva encuesta{% endif %}{% endblock %}
 {% block dashboard_heading %}{% if es_edicion %}Editar encuesta{% else %}Nueva encuesta{% endif %}{% endblock %}
-{% block dashboard_subtitle %}Defina el título y la descripción de la encuesta.{% endblock %}
+{% block dashboard_subtitle %}Defina el título, la descripción y el nivel académico al que se dirige la encuesta.{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Nueva encuesta</span>
+</nav>
+{% endblock %}
 {% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">
         <h3 class="egresado-card__title">Datos generales</h3>
@@ -21,9 +29,20 @@
 
         <div class="egresado-form__grid">
             {% for field in form %}
-            <div class="egresado-form__field{% if field.name == 'descripcion' %} egresado-form__field--wide{% endif %}">
+            <div class="egresado-form__field{% if field.name == 'descripcion' or field.name == 'nivel' %} egresado-form__field--wide{% endif %}{% if field.name == 'nivel' %} encuesta-nivel-field{% endif %}">
                 <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {% if field.name == 'nivel' %}
+                <div class="encuesta-nivel-options">
+                    {% for radio in field %}
+                    <label class="encuesta-nivel-option">
+                        {{ radio.tag }}
+                        <span>{{ radio.choice_label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% else %}
                 {{ field }}
+                {% endif %}
                 {% if field.errors %}<div class="egresado-form__error">{{ field.errors.0 }}</div>{% endif %}
             </div>
             {% endfor %}

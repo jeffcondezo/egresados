@@ -11,14 +11,36 @@ urlpatterns = [
     path('gestores/logout/', views.GestorLogoutView.as_view(), name='gestor_logout'),
     path('gestores/panel/', views.gestor_panel, name='gestor_panel'),
     path('gestores/alumnos/', views.gestor_consulta_alumnos, name='gestor_consulta_alumnos'),
+    path('gestores/reportes/', views.gestor_reportes_index, name='gestor_reportes_index'),
     path('gestores/encuestas/', views.gestor_encuestas_lista, name='gestor_encuestas_lista'),
     path('gestores/encuestas/nueva/', views.gestor_encuesta_crear, name='gestor_encuesta_crear'),
     path('gestores/encuestas/<int:pk>/', views.gestor_encuesta_detalle, name='gestor_encuesta_detalle'),
+    path('gestores/encuestas/<int:pk>/reporte/', views.gestor_encuesta_reporte, name='gestor_encuesta_reporte'),
+    path(
+        'gestores/encuestas/<int:pk>/reporte/data/',
+        views.gestor_encuesta_reporte_data,
+        name='gestor_encuesta_reporte_data',
+    ),
+    path(
+        'gestores/encuestas/<int:pk>/reporte/excel/',
+        views.gestor_encuesta_reporte_excel,
+        name='gestor_encuesta_reporte_excel',
+    ),
     path('gestores/encuestas/<int:pk>/editar/', views.gestor_encuesta_editar, name='gestor_encuesta_editar'),
     path(
         'gestores/encuestas/<int:pk>/publicar/',
         views.gestor_encuesta_publicar,
         name='gestor_encuesta_publicar',
+    ),
+    path(
+        'gestores/encuestas/<int:pk>/reglas/',
+        views.gestor_encuesta_reglas,
+        name='gestor_encuesta_reglas',
+    ),
+    path(
+        'gestores/encuestas/<int:pk>/reglas/<int:regla_pk>/eliminar/',
+        views.gestor_encuesta_regla_eliminar,
+        name='gestor_encuesta_regla_eliminar',
     ),
     path(
         'gestores/encuestas/<int:pk>/preguntas/nueva/',

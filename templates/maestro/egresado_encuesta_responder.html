@@ -34,7 +34,7 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
     <section class="egresado-grid">
         {% for item in preguntas_items %}
         {% with pregunta=item.pregunta saved=item.saved %}
-        <article class="egresado-card egresado-card--wide encuesta-preview-card encuesta-respuesta-card{% if item.error %} encuesta-respuesta-card--error{% endif %}">
+        <article class="egresado-card egresado-card--wide encuesta-preview-card encuesta-respuesta-card{% if item.error %} encuesta-respuesta-card--error{% endif %}" data-pregunta-id="{{ pregunta.pk }}">
             <div class="egresado-card__header">
                 <div>
                     <p class="egresado-hero__eyebrow">Pregunta {{ pregunta.orden }}</p>
@@ -47,7 +47,7 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
                 {% if solo_lectura %}
                 <p class="encuesta-respuesta-valor">{% if saved %}{{ saved.texto }}{% else %}—{% endif %}</p>
                 {% else %}
-                <select class="egresado-form__select" name="pregunta_{{ pregunta.pk }}" id="pregunta_{{ pregunta.pk }}">
+                <select class="egresado-form__select encuesta-disparador-select" name="pregunta_{{ pregunta.pk }}" id="pregunta_{{ pregunta.pk }}">
                     <option value="">Seleccione una opción</option>
                     {% for opcion in pregunta.opciones.all %}
                     <option value="{{ opcion.pk }}"
@@ -168,6 +168,10 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
     </div>
     {% endif %}
 </form>
+{% if not solo_lectura %}
+{{ reglas_json|json_script:"reglas-ocultacion-data" }}
+<script src="{% static 'maestro/js/encuesta-respuesta-condicional.js' %}?v=1"></script>
+{% endif %}
 {% else %}
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-empty-state">

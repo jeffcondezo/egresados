@@ -4,6 +4,16 @@
 {% block dashboard_heading %}{% if es_edicion %}Editar pregunta{% else %}Nueva pregunta{% endif %}{% endblock %}
 {% block dashboard_subtitle %}Encuesta: {{ encuesta.titulo }}{% endblock %}
 
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>{% if es_edicion %}Editar pregunta{% else %}Nueva pregunta{% endif %}</span>
+</nav>
+{% endblock %}
+
 {% block dashboard_content %}
 <link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
 
@@ -53,6 +63,25 @@
                     {{ form.obligatoria }} {{ form.obligatoria.label }}
                 </label>
                 {% if form.obligatoria.errors %}<div class="egresado-form__error">{{ form.obligatoria.errors.0 }}</div>{% endif %}
+            </div>
+
+            <div class="egresado-form__field egresado-form__field--wide encuesta-pregunta-alcance">
+                <fieldset class="encuesta-alcance-fieldset">
+                    <legend class="egresado-form__label">{{ form.alcance.label }}</legend>
+                    {% for radio in form.alcance %}
+                    <label class="encuesta-alcance-option">
+                        {{ radio.tag }}
+                        <span>{{ radio.choice_label }}</span>
+                    </label>
+                    {% endfor %}
+                    {% if form.alcance.errors %}<div class="egresado-form__error">{{ form.alcance.errors.0 }}</div>{% endif %}
+                </fieldset>
+                <div class="egresado-form__field encuesta-escuela-field" id="pregunta-escuela-field">
+                    <label class="egresado-form__label" for="{{ form.escuela.id_for_label }}">{{ form.escuela.label }}</label>
+                    {{ form.escuela }}
+                    {% if form.escuela.errors %}<div class="egresado-form__error">{{ form.escuela.errors.0 }}</div>{% endif %}
+                    <p class="egresado-card__text">Solo egresados de esa escuela verán y responderán esta pregunta.</p>
+                </div>
             </div>
         </div>
 
@@ -165,5 +194,20 @@
 </template>
 
 {{ opciones_plantillas|json_script:"opciones-plantillas-data" }}
+<script>
+(function () {
+    var form = document.getElementById('encuesta-pregunta-form');
+    if (!form) return;
+    var escuelaField = document.getElementById('pregunta-escuela-field');
+    var radios = form.querySelectorAll('input[name="alcance"]');
+    function syncEscuela() {
+        var seleccion = form.querySelector('input[name="alcance"]:checked');
+        var esEscuela = seleccion && seleccion.value === 'escuela';
+        if (escuelaField) escuelaField.style.display = esEscuela ? '' : 'none';
+    }
+    radios.forEach(function (r) { r.addEventListener('change', syncEscuela); });
+    syncEscuela();
+})();
+</script>
 <script src="{% static 'maestro/js/encuesta-pregunta.js' %}?v=4"></script>
 {% endblock %}

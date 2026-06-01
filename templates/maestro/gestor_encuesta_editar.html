@@ -3,6 +3,13 @@
 {% block dashboard_title %}Gestores · Editar encuesta{% endblock %}
 {% block dashboard_heading %}{{ encuesta.titulo }}{% endblock %}
 {% block dashboard_subtitle %}Edite los datos de la encuesta y administre sus preguntas.{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>{{ encuesta.titulo }}</span>
+</nav>
+{% endblock %}
 {% block dashboard_content %}
 <link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
 <section class="egresado-card egresado-card--wide">
@@ -24,9 +31,20 @@
         {% csrf_token %}
         <div class="egresado-form__grid">
             {% for field in form %}
-            <div class="egresado-form__field{% if field.name == 'descripcion' %} egresado-form__field--wide{% endif %}">
+            <div class="egresado-form__field{% if field.name == 'descripcion' or field.name == 'nivel' %} egresado-form__field--wide{% endif %}{% if field.name == 'nivel' %} encuesta-nivel-field{% endif %}">
                 <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {% if field.name == 'nivel' %}
+                <div class="encuesta-nivel-options">
+                    {% for radio in field %}
+                    <label class="encuesta-nivel-option">
+                        {{ radio.tag }}
+                        <span>{{ radio.choice_label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% else %}
                 {{ field }}
+                {% endif %}
                 {% if field.errors %}<div class="egresado-form__error">{{ field.errors.0 }}</div>{% endif %}
             </div>
             {% endfor %}
@@ -43,7 +61,10 @@
             <h3 class="egresado-card__title">Preguntas</h3>
             <p class="egresado-card__text">{{ preguntas|length }} pregunta{{ preguntas|length|pluralize }}.</p>
         </div>
-        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_pregunta_crear' encuesta.pk %}">Agregar pregunta</a>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reglas' encuesta.pk %}">Lógica condicional</a>
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_pregunta_crear' encuesta.pk %}">Agregar pregunta</a>
+        </div>
     </div>
 
     {% if preguntas %}
@@ -53,6 +74,7 @@
                 <tr>
                     <th>#</th>
                     <th>Pregunta</th>
+                    <th>Alcance</th>
                     <th>Tipo</th>
                     <th></th>
                 </tr>
@@ -62,6 +84,9 @@
                 <tr>
                     <td>{{ pregunta.orden }}</td>
                     <td>{{ pregunta.titulo }}</td>
+                    <td>
+                        <span class="encuesta-badge encuesta-badge--alcance">{{ pregunta.alcance_display }}</span>
+                    </td>
                     <td>
                         <span class="encuesta-badge encuesta-badge--tipo">{{ pregunta.get_tipo_display }}</span>
                         {% if pregunta.tipo == 'matriz_seleccion' %}

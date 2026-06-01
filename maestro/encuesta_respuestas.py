@@ -2,7 +2,11 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional, Tuple
 
 from django.db import transaction
-
+from .encuesta_visibilidad import (
+    evaluar_preguntas_ocultas,
+    filtrar_preguntas_aplicables,
+    reglas_para_encuesta,
+)
 from .models import (
     Encuesta,
     Egresado,
@@ -22,9 +26,12 @@ def validar_y_guardar_respuestas(
     post_data: Any,
 ) -> Tuple[Optional[RespuestaEncuesta], Dict[str, str]]:
     errores: Dict[str, str] = {}
+    reglas = reglas_para_encuesta(encuesta)
+    ocultas_ids = evaluar_preguntas_ocultas(reglas, post_data)
     preguntas = list(
         encuesta.preguntas.prefetch_related('opciones', 'filas_matriz')
     )
+    preguntas = filtrar_preguntas_aplicables(preguntas, egresado, ocultas_ids)
 
     for pregunta in preguntas:
         mensaje = _validar_pregunta(post_data, pregunta)

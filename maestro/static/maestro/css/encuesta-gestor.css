@@ -18,8 +18,8 @@
 }
 
 .encuesta-badge--tipo {
-    background: #e0e7ff;
-    color: #3730a3;
+    background: #e0f2fe;
+    color: #0b1f3a;
 }
 
 .encuesta-inline-form {
@@ -34,6 +34,10 @@
 
 .encuesta-preview-card {
     margin-bottom: 0;
+}
+
+.encuesta-detalle-preguntas {
+    margin-top: 2rem;
 }
 
 .encuesta-preview-field {
@@ -99,8 +103,8 @@
 .encuesta-plantillas {
     margin-bottom: 1rem;
     padding: 0.85rem 1rem;
-    background: #f8fafc;
-    border: 1px solid #e5e7eb;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
     border-radius: 8px;
 }
 
@@ -189,10 +193,10 @@
 }
 
 .encuesta-matriz thead th {
-    background: #f8fafc;
+    background: #f1f5f9;
     font-weight: 600;
     text-align: center;
-    color: #374151;
+    color: #0b1f3a;
 }
 
 .encuesta-matriz__fila {
@@ -204,7 +208,7 @@
 }
 
 .encuesta-matriz tbody tr:nth-child(even) {
-    background: #f9fafb;
+    background: #f0fdfa;
 }
 
 .encuesta-matriz tbody tr:nth-child(odd) {
@@ -228,7 +232,7 @@
 
 .encuesta-matriz__clear-link {
     font-size: 0.875rem;
-    color: #2563eb;
+    color: #0d9488;
     text-decoration: none;
 }
 
@@ -237,8 +241,8 @@
 }
 
 .encuesta-badge--alcance {
-    background: #f3e8ff;
-    color: #6b21a8;
+    background: #e0f2fe;
+    color: #0b1f3a;
 }
 
 .encuesta-badge--pendiente {
@@ -265,6 +269,39 @@
     cursor: pointer;
 }
 
+.encuesta-nivel-field .encuesta-nivel-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 0.35rem;
+}
+
+.encuesta-nivel-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.65rem 1rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+    cursor: pointer;
+    font-weight: 600;
+    color: #0f172a;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.encuesta-nivel-option:has(input:checked) {
+    border-color: #0d9488;
+    background: #f0fdfa;
+    color: #0b1f3a;
+}
+
+.encuesta-badge--nivel {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
 .encuesta-escuela-field {
     margin-bottom: 1.25rem;
 }
@@ -287,7 +324,51 @@
     margin-top: 1.25rem;
 }
 
+.encuesta-respuesta-card--oculta,
+.encuesta-respuesta-card[hidden] {
+    display: none !important;
+}
+
+.encuesta-reglas-checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.encuesta-regla-ocultar-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.encuesta-regla-opcion-field,
+.encuesta-regla-ocultas-field {
+    margin-top: 0.5rem;
+}
+
 .encuesta-matriz__sel {
-    color: #2563eb;
+    color: #0d9488;
     font-size: 1.1rem;
+}
+
+.reporte-chart {
+    width: 100%;
+    margin: 0 0 1rem 0;
+}
+
+.reporte-heatmap {
+    margin: 0 0 1rem 0;
+}
+
+.reporte-heatmap-cell {
+    display: inline-block;
+    min-width: 3.5rem;
+    text-align: center;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.5rem;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    font-weight: 600;
 }

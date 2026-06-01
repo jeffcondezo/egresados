@@ -1,0 +1,210 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Reporte · {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_heading %}Reporte{% endblock %}
+{% block dashboard_subtitle %}Encuesta: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Reporte</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Resumen</h3>
+            <p class="egresado-card__text">
+                {{ resumen.total_respuestas }} respuesta{{ resumen.total_respuestas|pluralize }}.
+                {% if resumen.fecha_min and resumen.fecha_max %}
+                Rango: {{ resumen.fecha_min|date:"d/m/Y H:i" }} — {{ resumen.fecha_max|date:"d/m/Y H:i" }}.
+                {% endif %}
+            </p>
+            <p class="egresado-card__text">
+                Estado:
+                <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ encuesta.get_estado_display }}</span>
+                · Nivel:
+                <span class="encuesta-badge encuesta-badge--nivel">{{ encuesta.get_nivel_display }}</span>
+                {% if encuesta.estado == 'publicada' %}
+                · Alcance:
+                <span class="encuesta-badge encuesta-badge--alcance">{{ encuesta.alcance_display }}</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">Volver</a>
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_reporte_excel' encuesta.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Descargar Excel</a>
+        </div>
+    </div>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Filtros</h3>
+            <p class="egresado-card__text">Aplique filtros para recalcular tablas y gráficos.</p>
+        </div>
+    </div>
+
+    <form method="get" class="gestor-filter-bar" id="reporte-filtros-form" novalidate>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_escuela">Escuela</label>
+            <select class="egresado-form__select" id="id_escuela" name="escuela">
+                <option value="">Todas</option>
+                {% for e in meta_reportes.escuelas %}
+                <option value="{{ e }}" {% if filtros.escuela == e %}selected{% endif %}>{{ e }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_desde">Desde</label>
+            <input class="egresado-form__input" id="id_desde" name="desde" type="date" value="{{ request.GET.desde }}">
+        </div>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_hasta">Hasta</label>
+            <input class="egresado-form__input" id="id_hasta" name="hasta" type="date" value="{{ request.GET.hasta }}">
+        </div>
+
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="egresado-form__label" for="id_pregunta_filtro">Filtro por pregunta</label>
+            <select class="egresado-form__select" id="id_pregunta_filtro" name="pregunta">
+                <option value="">(Sin filtro por pregunta)</option>
+                {% for p in meta_reportes.preguntas %}
+                <option value="{{ p.id }}" {% if filtros.pregunta_id == p.id %}selected{% endif %}>#{{ p.orden }} — {{ p.titulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <input type="hidden" name="tipo" id="id_tipo_filtro" value="{{ filtros.tipo }}">
+        <input type="hidden" name="opcion" id="id_opcion_filtro" value="{{ filtros.opcion_id|default:'' }}">
+        <input type="hidden" name="contiene" id="id_contiene_filtro" value="{{ filtros.contiene }}">
+        <input type="hidden" name="fila" id="id_fila_filtro" value="{{ filtros.fila_id|default:'' }}">
+        <input type="hidden" name="matriz_opcion" id="id_matriz_opcion_filtro" value="{{ filtros.matriz_opcion_id|default:'' }}">
+
+        <div class="egresado-form__field egresado-form__field--wide" id="pregunta-filtro-controls"></div>
+
+        <div class="gestor-filter-bar__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Aplicar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+{% if items %}
+<section class="egresado-grid encuesta-detalle-preguntas">
+    {% for item in items %}
+    {% with pregunta=item.pregunta %}
+    <article class="egresado-card egresado-card--wide encuesta-preview-card">
+        <div class="egresado-card__header">
+            <div>
+                <p class="egresado-hero__eyebrow">Pregunta {{ pregunta.orden }}</p>
+                <h3 class="egresado-card__title">{{ pregunta.titulo }}</h3>
+                <p class="egresado-card__text">{{ pregunta.get_tipo_display }}</p>
+            </div>
+        </div>
+
+        <div class="encuesta-preview-field" data-reporte-pregunta-id="{{ pregunta.pk }}">
+            {% if item.tipo == 'seleccion_unica' or item.tipo == 'seleccion_multiple' %}
+                {% if item.opciones %}
+                <canvas class="reporte-chart" data-reporte-chart="bar" height="120"></canvas>
+                <div class="egresado-table-wrap">
+                    <table class="egresado-table">
+                        <thead>
+                            <tr>
+                                <th>Opción</th>
+                                <th>Respuestas</th>
+                                <th>%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for opt in item.opciones %}
+                            <tr>
+                                <td>{{ opt.texto }}</td>
+                                <td>{{ opt.count }}</td>
+                                <td>{{ opt.pct }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="egresado-card__text">Sin respuestas aún.</p>
+                {% endif %}
+
+            {% elif item.tipo == 'matriz_seleccion' %}
+                {% if item.matriz_filas %}
+                <div class="reporte-heatmap" data-reporte-heatmap="1"></div>
+                <div class="egresado-table-wrap">
+                    <table class="egresado-table">
+                        <thead>
+                            <tr>
+                                <th>Fila</th>
+                                <th>Columna</th>
+                                <th>Respuestas</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in item.matriz_filas %}
+                                {% for col in fila.columnas %}
+                                <tr>
+                                    <td>{{ fila.fila_texto }}</td>
+                                    <td>{{ col.texto }}</td>
+                                    <td>{{ col.count }}</td>
+                                </tr>
+                                {% endfor %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="egresado-card__text">Sin respuestas aún.</p>
+                {% endif %}
+
+            {% elif item.tipo == 'texto_largo' or item.tipo == 'texto_corto' %}
+                {% if item.respuestas_total %}
+                <p class="egresado-card__text">Mostrando {{ item.respuestas|length }} de {{ item.respuestas_total }}.</p>
+                {% for r in item.respuestas %}
+                <p class="encuesta-respuesta-valor encuesta-respuesta-valor--block">{{ r }}</p>
+                {% endfor %}
+                {% else %}
+                <p class="egresado-card__text">Sin respuestas aún.</p>
+                {% endif %}
+
+            {% elif item.tipo == 'entero' or item.tipo == 'decimal' %}
+                {% if item.valores_total %}
+                <p class="egresado-card__text">Mostrando {{ item.valores|length }} de {{ item.valores_total }}.</p>
+                <div class="encuesta-preview-checkboxes">
+                    {% for v in item.valores %}
+                    <p class="encuesta-respuesta-valor">{{ v }}</p>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="egresado-card__text">Sin respuestas aún.</p>
+                {% endif %}
+
+            {% else %}
+                <p class="egresado-card__text">Tipo no soportado para agregación.</p>
+            {% endif %}
+        </div>
+    </article>
+    {% endwith %}
+    {% endfor %}
+</section>
+{% else %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-empty-state">
+        <p class="egresado-empty-state__text">Esta encuesta no tiene preguntas.</p>
+    </div>
+</section>
+{% endif %}
+
+{{ meta_reportes|json_script:"reporte-meta-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{% static 'maestro/js/encuesta-reporte-filtros.js' %}?v=1"></script>
+{% endblock %}
+

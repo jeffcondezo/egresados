@@ -20,6 +20,7 @@
             <thead>
                 <tr>
                     <th>Título</th>
+                    <th>Nivel</th>
                     <th>Estado</th>
                     <th>Alcance</th>
                     <th>Preguntas</th>
@@ -31,6 +32,9 @@
                 {% for encuesta in encuestas %}
                 <tr>
                     <td>{{ encuesta.titulo }}</td>
+                    <td>
+                        <span class="encuesta-badge encuesta-badge--nivel">{{ encuesta.get_nivel_display }}</span>
+                    </td>
                     <td>
                         <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">
                             {{ encuesta.get_estado_display }}

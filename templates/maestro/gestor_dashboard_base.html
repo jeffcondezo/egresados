@@ -6,13 +6,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block dashboard_title %}Gestores{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'maestro/css/egresado-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'maestro/css/gestor-dashboard.css' %}">
 </head>
 <body class="egresado-dashboard-body gestor-dashboard-body">
+    <div class="gestor-sidebar-backdrop" data-gestor-sidebar-close aria-hidden="true"></div>
     <div class="egresado-dashboard">
-        <aside class="egresado-sidebar">
+        <aside class="egresado-sidebar" id="gestor-sidebar">
             <div class="egresado-sidebar__brand">
-                <p class="egresado-sidebar__eyebrow">Panel de gestor</p>
-                <h1 class="egresado-sidebar__title">Sistema de seguimiento de egresados</h1>
+                <div class="gestor-sidebar__brand-row">
+                    <img
+                        class="gestor-sidebar__escudo"
+                        src="{% static 'maestro/img/escudo.png' %}"
+                        width="48"
+                        height="48"
+                        alt="UNHEVAL"
+                    >
+                    <div class="gestor-sidebar__brand-text">
+                        <p class="egresado-sidebar__eyebrow">Portal de gestión</p>
+                        <h1 class="egresado-sidebar__title">Seguimiento de egresados</h1>
+                    </div>
+                </div>
             </div>
 
             <nav class="egresado-sidebar__nav" aria-label="Menú lateral">
@@ -20,19 +33,37 @@
                     class="egresado-sidebar__link{% if dashboard_section == 'inicio' %} egresado-sidebar__link--active{% endif %}"
                     href="{% url 'maestro:gestor_panel' %}"
                 >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+                    </span>
                     Inicio
                 </a>
                 <a
                     class="egresado-sidebar__link{% if dashboard_section == 'consulta_alumnos' %} egresado-sidebar__link--active{% endif %}"
                     href="{% url 'maestro:gestor_consulta_alumnos' %}"
                 >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                    </span>
                     Consulta alumnos
                 </a>
                 <a
                     class="egresado-sidebar__link{% if dashboard_section == 'encuestas' %} egresado-sidebar__link--active{% endif %}"
                     href="{% url 'maestro:gestor_encuestas_lista' %}"
                 >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+                    </span>
                     Encuestas
+                </a>
+                <a
+                    class="egresado-sidebar__link{% if dashboard_section == 'reportes' %} egresado-sidebar__link--active{% endif %}"
+                    href="{% url 'maestro:gestor_reportes_index' %}"
+                >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M8 19V9"/><path d="M12 19V12"/><path d="M16 19V7"/><path d="M20 19V15"/></svg>
+                    </span>
+                    Reportes
                 </a>
             </nav>
 
@@ -43,9 +74,21 @@
 
         <main class="egresado-main">
             <header class="egresado-topbar">
-                <div>
-                    <h2 class="egresado-topbar__title">{% block dashboard_heading %}Administración del gestor{% endblock %}</h2>
-                    <p class="egresado-topbar__subtitle">{% block dashboard_subtitle %}Consulte información de alumnos registrados en el sistema.{% endblock %}</p>
+                <div class="gestor-topbar__start">
+                    <button
+                        type="button"
+                        class="gestor-sidebar-toggle"
+                        aria-label="Abrir menú"
+                        aria-controls="gestor-sidebar"
+                        aria-expanded="false"
+                        data-gestor-sidebar-toggle
+                    >
+                        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                    </button>
+                    <div>
+                        <h2 class="egresado-topbar__title">{% block dashboard_heading %}Administración del gestor{% endblock %}</h2>
+                        <p class="egresado-topbar__subtitle">{% block dashboard_subtitle %}Consulte información de alumnos registrados en el sistema.{% endblock %}</p>
+                    </div>
                 </div>
 
                 <details class="egresado-usermenu">
@@ -63,6 +106,8 @@
                 </details>
             </header>
 
+            {% block dashboard_breadcrumb %}{% endblock %}
+
             {% if messages %}
             <div class="egresado-messages">
                 {% for message in messages %}
@@ -74,5 +119,27 @@
             {% block dashboard_content %}{% endblock %}
         </main>
     </div>
+    <script>
+    (function () {
+        var body = document.body;
+        var toggle = document.querySelector('[data-gestor-sidebar-toggle]');
+        var closeEls = document.querySelectorAll('[data-gestor-sidebar-close]');
+        function setOpen(open) {
+            body.classList.toggle('gestor-sidebar-open', open);
+            if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (toggle) {
+            toggle.addEventListener('click', function () {
+                setOpen(!body.classList.contains('gestor-sidebar-open'));
+            });
+        }
+        closeEls.forEach(function (el) {
+            el.addEventListener('click', function () { setOpen(false); });
+        });
+        document.querySelectorAll('.egresado-sidebar__link').forEach(function (link) {
+            link.addEventListener('click', function () { setOpen(false); });
+        });
+    })();
+    </script>
 </body>
 </html>

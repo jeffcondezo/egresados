@@ -8,6 +8,13 @@ Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ en
 · Alcance: <span class="encuesta-badge encuesta-badge--alcance">{{ encuesta.alcance_display }}</span>
 {% endif %}
 {% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>{{ encuesta.titulo }}</span>
+</nav>
+{% endblock %}
 {% block dashboard_content %}
 <link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
 <section class="egresado-card egresado-card--wide">
@@ -17,26 +24,26 @@ Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ en
             {% if encuesta.descripcion %}
             <p class="egresado-card__text">{{ encuesta.descripcion }}</p>
             {% endif %}
-            <p class="egresado-card__text">{{ preguntas|length }} pregunta{{ preguntas|length|pluralize }}.</p>
+            <p class="egresado-card__text">{{ preguntas|length }} pregunta{{ preguntas|length|pluralize }} · {{ encuesta.get_nivel_display }}</p>
         </div>
         <div class="egresado-actions">
             {% if encuesta.es_editable %}
             <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">Editar</a>
             {% endif %}
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Reporte</a>
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuestas_lista' %}">Listado</a>
         </div>
     </div>
 </section>
 
 {% if preguntas %}
-<section class="egresado-grid">
+<section class="egresado-grid encuesta-detalle-preguntas">
     {% for pregunta in preguntas %}
     <article class="egresado-card egresado-card--wide encuesta-preview-card">
         <div class="egresado-card__header">
             <div>
                 <p class="egresado-hero__eyebrow">Pregunta {{ pregunta.orden }}</p>
                 <h3 class="egresado-card__title">{{ pregunta.titulo }}{% if pregunta.obligatoria %} <span class="encuesta-required">*</span>{% endif %}</h3>
-                <span class="encuesta-badge encuesta-badge--tipo">{{ pregunta.get_tipo_display }}</span>
             </div>
         </div>
 

@@ -11,7 +11,7 @@
         </div>
     </div>
 
-    <form method="get" class="egresado-inline-form" novalidate>
+    <form method="get" class="gestor-filter-bar" novalidate>
         <div class="egresado-form__field">
             <label class="egresado-form__label" for="id_dni">DNI</label>
             <input
@@ -35,7 +35,7 @@
                 value="{{ codigo_buscado }}"
             >
         </div>
-        <div class="egresado-inline-form__actions">
+        <div class="gestor-filter-bar__actions">
             <button type="submit" class="egresado-btn egresado-btn--primary">Buscar</button>
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_consulta_alumnos' %}">Limpiar</a>
         </div>

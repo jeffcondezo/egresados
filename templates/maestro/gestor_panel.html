@@ -1,45 +1,49 @@
 {% extends "maestro/gestor_dashboard_base.html" %}
 {% block dashboard_title %}Gestores · Inicio{% endblock %}
+{% block dashboard_heading %}Inicio{% endblock %}
+{% block dashboard_subtitle %}Acceda a las herramientas de consulta y administración de encuestas.{% endblock %}
 {% block dashboard_content %}
-<section class="egresado-hero">
+<section class="egresado-hero gestor-hero">
     <p class="egresado-hero__eyebrow">Bienvenido</p>
-    <h3 class="egresado-hero__title">Hola, {{ user.get_full_name|default:user.get_username }}.</h3>
+    <h3 class="egresado-hero__title gestor-hero__title">Hola, {{ user.get_full_name|default:user.get_username }}.</h3>
     <p class="egresado-hero__text">
-        Desde este panel puede revisar el estado general del módulo y acceder a la consulta de alumnos
-        por DNI o código.
+        Desde este panel puede consultar alumnos por DNI o código y administrar encuestas
+        para egresados de la universidad.
     </p>
 </section>
 
-<section class="egresado-grid">
-    <article class="egresado-card">
-        <h3 class="egresado-card__title">Accesos rápidos</h3>
-        <div class="egresado-actions">
-            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_consulta_alumnos' %}">Consulta alumnos</a>
-            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
-            <a class="egresado-btn egresado-btn--ghost" href="/admin/">Administración</a>
+<section class="egresado-grid egresado-grid--gestor-home">
+    <article class="egresado-card gestor-quick-card">
+        <span class="gestor-quick-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        </span>
+        <h3 class="egresado-card__title">Consulta alumnos</h3>
+        <p class="gestor-quick-card__desc">Busque egresados registrados por DNI o código y revise sus datos académicos.</p>
+        <div class="gestor-quick-card__action">
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_consulta_alumnos' %}">Ir a consulta</a>
         </div>
     </article>
 
-    <article class="egresado-card">
-        <h3 class="egresado-card__title">Sesión actual</h3>
-        <div class="egresado-data">
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Usuario</span>
-                <p class="egresado-data__value">{{ user.get_username }}</p>
-            </div>
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Nombre</span>
-                <p class="egresado-data__value">{{ user.get_full_name|default:"No registrado" }}</p>
-            </div>
+    <article class="egresado-card gestor-quick-card">
+        <span class="gestor-quick-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+        </span>
+        <h3 class="egresado-card__title">Encuestas</h3>
+        <p class="gestor-quick-card__desc">Cree encuestas, defina preguntas y publíquelas con alcance para todos o por escuela.</p>
+        <div class="gestor-quick-card__action">
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuestas_lista' %}">Ver encuestas</a>
         </div>
     </article>
 
-    <article class="egresado-card egresado-card--wide">
-        <h3 class="egresado-card__title">Resumen</h3>
-        <p class="egresado-data__value">
-            Use el menú lateral para ir a <strong>Consulta alumnos</strong>. La búsqueda se realiza
-            con filtros por DNI o código y la tabla se mantiene vacía hasta que se ingrese al menos un criterio.
-        </p>
+    <article class="egresado-card gestor-quick-card">
+        <span class="gestor-quick-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        </span>
+        <h3 class="egresado-card__title">Administración</h3>
+        <p class="gestor-quick-card__desc">Acceda al panel de administración de Django para gestión avanzada de usuarios y datos.</p>
+        <div class="gestor-quick-card__action">
+            <a class="egresado-btn egresado-btn--ghost" href="/admin/">Abrir admin</a>
+        </div>
     </article>
 </section>
 {% endblock %}

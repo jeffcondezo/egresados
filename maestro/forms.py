@@ -2,7 +2,8 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.forms import inlineformset_factory
 
-from .models import Egresado, Encuesta, FilaMatrizPregunta, OpcionPregunta, Pregunta
+from .escuelas_catalogo import choices_escuelas_formulario, escuela_es_valida
+from .models import Egresado, Encuesta, FilaMatrizPregunta, OpcionPregunta, Pregunta, ReglaOcultacionPregunta
 
 _FORM_INPUT = 'egresado-form__input'
 _FORM_SELECT = 'egresado-form__select'
@@ -121,26 +122,42 @@ class EgresadoPerfilForm(forms.ModelForm):
 class EncuestaForm(forms.ModelForm):
     class Meta:
         model = Encuesta
-        fields = ['titulo', 'descripcion']
+        fields = ['titulo', 'descripcion', 'nivel']
         widgets = {
             'titulo': forms.TextInput(attrs={'class': _FORM_INPUT}),
             'descripcion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 4}),
+            'nivel': forms.RadioSelect(attrs={'class': 'encuesta-nivel-radio'}),
+        }
+        labels = {
+            'nivel': '¿Para quién es la encuesta?',
         }
 
 
 class PreguntaForm(forms.ModelForm):
     class Meta:
         model = Pregunta
-        fields = ['titulo', 'tipo', 'texto_maximo', 'obligatoria']
+        fields = ['titulo', 'tipo', 'texto_maximo', 'obligatoria', 'alcance', 'escuela']
         widgets = {
             'titulo': forms.TextInput(attrs={'class': _FORM_INPUT}),
             'tipo': forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_tipo'}),
             'texto_maximo': forms.NumberInput(attrs={'class': _FORM_INPUT, 'min': 1}),
             'obligatoria': forms.CheckboxInput(),
+            'alcance': forms.RadioSelect(attrs={'class': 'encuesta-alcance-radio'}),
+        }
+        labels = {
+            'alcance': '¿Para qué escuelas aplica esta pregunta?',
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['escuela'] = forms.ChoiceField(
+            label='Escuela',
+            required=False,
+            choices=choices_escuelas_formulario(),
+            widget=forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_pregunta_escuela'}),
+        )
+        if self.instance.pk and self.instance.escuela:
+            self.fields['escuela'].initial = self.instance.escuela
         tipo = None
         if self.is_bound:
             tipo = self.data.get('tipo')
@@ -161,6 +178,14 @@ class PreguntaForm(forms.ModelForm):
                 )
         else:
             cleaned['texto_maximo'] = None
+        alcance = cleaned.get('alcance')
+        escuela = (cleaned.get('escuela') or '').strip()
+        if alcance == Encuesta.ALCANCE_ESCUELA and not escuela:
+            self.add_error('escuela', 'Seleccione la escuela para esta pregunta.')
+        elif alcance == Encuesta.ALCANCE_ESCUELA and not escuela_es_valida(escuela):
+            self.add_error('escuela', 'Seleccione una escuela válida del catálogo.')
+        if alcance == Encuesta.ALCANCE_TODOS:
+            cleaned['escuela'] = ''
         return cleaned
 
 
@@ -198,12 +223,20 @@ class OpcionPreguntaForm(forms.ModelForm):
         return instance
 
 
+class BaseOpcionPreguntaFormSet(forms.BaseInlineFormSet):
+    def __init__(self, *args, **kwargs):
+        instance = kwargs.get('instance')
+        self.extra = 0 if instance and instance.pk else 3
+        super().__init__(*args, **kwargs)
+
+
 OpcionPreguntaFormSet = inlineformset_factory(
     Pregunta,
     OpcionPregunta,
     form=OpcionPreguntaForm,
+    formset=BaseOpcionPreguntaFormSet,
     fields=['texto'],
-    extra=3,
+    extra=0,
     can_delete=True,
 )
 
@@ -258,23 +291,22 @@ class FilaMatrizPreguntaForm(forms.ModelForm):
         return instance
 
 
+class BaseFilaMatrizPreguntaFormSet(forms.BaseInlineFormSet):
+    def __init__(self, *args, **kwargs):
+        instance = kwargs.get('instance')
+        self.extra = 0 if instance and instance.pk else 3
+        super().__init__(*args, **kwargs)
+
+
 FilaMatrizPreguntaFormSet = inlineformset_factory(
     Pregunta,
     FilaMatrizPregunta,
     form=FilaMatrizPreguntaForm,
+    formset=BaseFilaMatrizPreguntaFormSet,
     fields=['texto'],
-    extra=3,
+    extra=0,
     can_delete=True,
 )
-
-
-def listar_escuelas_egresados():
-    return sorted(
-        Egresado.objects.exclude(escuela='')
-        .values_list('escuela', flat=True)
-        .distinct(),
-        key=lambda s: s.lower(),
-    )
 
 
 class EncuestaPublicarForm(forms.Form):
@@ -295,10 +327,7 @@ class EncuestaPublicarForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        escuelas = listar_escuelas_egresados()
-        self.fields['escuela'].choices = [('', '— Seleccione una escuela —')] + [
-            (e, e) for e in escuelas
-        ]
+        self.fields['escuela'].choices = choices_escuelas_formulario()
 
     def clean(self):
         cleaned = super().clean()
@@ -306,8 +335,76 @@ class EncuestaPublicarForm(forms.Form):
         escuela = (cleaned.get('escuela') or '').strip()
         if alcance == self.ALCANCE_ESCUELA and not escuela:
             self.add_error('escuela', 'Seleccione la escuela para esta encuesta.')
+        elif alcance == self.ALCANCE_ESCUELA and not escuela_es_valida(escuela):
+            self.add_error('escuela', 'Seleccione una escuela válida del catálogo.')
         if alcance == self.ALCANCE_TODOS:
             cleaned['escuela'] = ''
+        return cleaned
+
+
+class ReglaOcultacionForm(forms.Form):
+    pregunta_disparadora = forms.ModelChoiceField(
+        label='Pregunta disparadora',
+        queryset=Pregunta.objects.none(),
+        widget=forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_pregunta_disparadora'}),
+    )
+    opcion = forms.ModelChoiceField(
+        label='Opción que activa la ocultación',
+        queryset=OpcionPregunta.objects.none(),
+        widget=forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_opcion_disparadora'}),
+    )
+    preguntas_ocultas = forms.ModelMultipleChoiceField(
+        label='Preguntas a ocultar',
+        queryset=Pregunta.objects.none(),
+        widget=forms.CheckboxSelectMultiple(attrs={'class': 'encuesta-reglas-checklist'}),
+        required=True,
+    )
+
+    def __init__(self, encuesta: Encuesta, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.encuesta = encuesta
+        disparadoras = Pregunta.objects.filter(
+            encuesta=encuesta,
+            tipo=Pregunta.TIPO_SELECCION_UNICA,
+        ).order_by('orden', 'pk')
+        self.fields['pregunta_disparadora'].queryset = disparadoras
+        self.fields['opcion'].queryset = OpcionPregunta.objects.filter(
+            pregunta__encuesta=encuesta,
+            pregunta__tipo=Pregunta.TIPO_SELECCION_UNICA,
+        ).select_related('pregunta').order_by('pregunta__orden', 'orden', 'pk')
+        self.fields['preguntas_ocultas'].queryset = Pregunta.objects.filter(
+            encuesta=encuesta,
+        ).order_by('orden', 'pk')
+
+    def clean(self):
+        cleaned = super().clean()
+        disparadora = cleaned.get('pregunta_disparadora')
+        opcion = cleaned.get('opcion')
+        ocultas = cleaned.get('preguntas_ocultas')
+        if not disparadora or not opcion:
+            return cleaned
+        if opcion.pregunta_id != disparadora.pk:
+            self.add_error('opcion', 'La opción no pertenece a la pregunta seleccionada.')
+            return cleaned
+        if ReglaOcultacionPregunta.objects.filter(
+            pregunta_disparadora=disparadora,
+            opcion=opcion,
+        ).exists():
+            self.add_error('opcion', 'Ya existe una regla para esta opción.')
+        if ocultas:
+            for pregunta in ocultas:
+                if pregunta.pk == disparadora.pk:
+                    self.add_error(
+                        'preguntas_ocultas',
+                        'No puede ocultar la pregunta disparadora.',
+                    )
+                    break
+                if pregunta.orden <= disparadora.orden:
+                    self.add_error(
+                        'preguntas_ocultas',
+                        f'«{pregunta.titulo}» debe estar después de la pregunta disparadora.',
+                    )
+                    break
         return cleaned
 
 

@@ -1,4 +1,5 @@
 from functools import wraps
+import io
 from typing import Optional
 
 from django.contrib import messages
@@ -6,12 +7,24 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch
 from django.forms import ValidationError as FormValidationError
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.decorators.http import require_POST
 
 from .encuesta_respuestas import mapa_respuestas_guardadas, validar_y_guardar_respuestas
+from .encuesta_visibilidad import reglas_a_json, reglas_para_encuesta
+from .encuesta_reportes import (
+    excel_headers_preguntas,
+    export_rows_por_respuesta,
+    resultados_por_pregunta,
+    resumen_encuesta,
+)
+from .reportes_filtros import (
+    aplicar_filtros_respuestas,
+    metadata_preguntas,
+    normalizar_params,
+)
 from .forms import (
     EgresadoApellidoForm,
     EgresadoDNForm,
@@ -22,6 +35,7 @@ from .forms import (
     GestorAuthenticationForm,
     OpcionPreguntaFormSet,
     PreguntaForm,
+    ReglaOcultacionForm,
     validar_filas_matriz_formset,
     validar_opciones_formset,
 )
@@ -32,9 +46,12 @@ from .models import (
     FilaMatrizPregunta,
     OpcionPregunta,
     Pregunta,
+    ReglaOcultacionPregunta,
     RespuestaEncuesta,
 )
 from .utils import normalize_dni
+
+from openpyxl import Workbook
 
 
 def _contexto_pregunta_form(
@@ -118,6 +135,23 @@ def gestor_consulta_alumnos(request: HttpRequest) -> HttpResponse:
             'filtros_aplicados': filtros_aplicados,
             'dni_buscado': dni,
             'codigo_buscado': codigo,
+        },
+    )
+
+
+@gestor_login_required
+def gestor_reportes_index(request: HttpRequest) -> HttpResponse:
+    encuestas = (
+        Encuesta.objects.filter(estado=Encuesta.ESTADO_PUBLICADA)
+        .annotate(num_preguntas=Count('preguntas'))
+        .order_by('-actualizado_en')
+    )
+    return render(
+        request,
+        'maestro/gestor_reportes_index.html',
+        {
+            'dashboard_section': 'reportes',
+            'encuestas': encuestas,
         },
     )
 
@@ -320,6 +354,127 @@ def gestor_encuesta_detalle(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @gestor_login_required
+def gestor_encuesta_reporte(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    filtros = normalizar_params(request.GET)
+    respuestas_qs = aplicar_filtros_respuestas(encuesta, filtros)
+    resumen = resumen_encuesta(encuesta, respuestas_qs=respuestas_qs)
+    items = resultados_por_pregunta(encuesta, respuestas_qs=respuestas_qs)
+    meta = metadata_preguntas(encuesta)
+    return render(
+        request,
+        'maestro/gestor_encuesta_reporte.html',
+        {
+            'dashboard_section': 'encuestas',
+            'encuesta': encuesta,
+            'resumen': resumen,
+            'items': items,
+            'meta_reportes': meta,
+            'filtros': filtros,
+        },
+    )
+
+
+@gestor_login_required
+def gestor_encuesta_reporte_data(request: HttpRequest, pk: int) -> JsonResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    filtros = normalizar_params(request.GET)
+    respuestas_qs = aplicar_filtros_respuestas(encuesta, filtros)
+    resumen = resumen_encuesta(encuesta, respuestas_qs=respuestas_qs)
+    items = resultados_por_pregunta(encuesta, respuestas_qs=respuestas_qs)
+
+    payload_items = []
+    for item in items:
+        pregunta = item['pregunta']
+        out = {
+            'pregunta_id': pregunta.pk,
+            'orden': pregunta.orden,
+            'titulo': pregunta.titulo,
+            'tipo': item.get('tipo'),
+            'total_respuestas': item.get('total_respuestas', 0),
+        }
+        if 'opciones' in item:
+            out['opciones'] = item['opciones']
+        if 'matriz_filas' in item:
+            out['matriz_filas'] = item['matriz_filas']
+        if 'respuestas' in item:
+            out['respuestas'] = item['respuestas']
+            out['respuestas_total'] = item.get('respuestas_total', 0)
+        if 'valores' in item:
+            out['valores'] = item['valores']
+            out['valores_total'] = item.get('valores_total', 0)
+        payload_items.append(out)
+
+    return JsonResponse(
+        {
+            'resumen': {
+                'total_respuestas': resumen.total_respuestas,
+                'fecha_min': resumen.fecha_min.isoformat() if resumen.fecha_min else None,
+                'fecha_max': resumen.fecha_max.isoformat() if resumen.fecha_max else None,
+            },
+            'items': payload_items,
+        }
+    )
+
+
+@gestor_login_required
+def gestor_encuesta_reporte_excel(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    filtros = normalizar_params(request.GET)
+    respuestas_qs = aplicar_filtros_respuestas(encuesta, filtros)
+    resumen = resumen_encuesta(encuesta, respuestas_qs=respuestas_qs)
+    headers_preguntas = excel_headers_preguntas(encuesta)
+    filas = export_rows_por_respuesta(encuesta, respuestas_qs=respuestas_qs)
+
+    wb = Workbook()
+    ws_resumen = wb.active
+    ws_resumen.title = 'Resumen'
+    ws_resumen.append(['Encuesta', encuesta.titulo])
+    ws_resumen.append(['Estado', encuesta.get_estado_display()])
+    ws_resumen.append(['Nivel', encuesta.get_nivel_display()])
+    ws_resumen.append(['Alcance', encuesta.alcance_display])
+    ws_resumen.append(['Total respuestas', resumen.total_respuestas])
+    ws_resumen.append(['Primera respuesta', resumen.fecha_min.isoformat() if resumen.fecha_min else ''])
+    ws_resumen.append(['Última respuesta', resumen.fecha_max.isoformat() if resumen.fecha_max else ''])
+
+    ws = wb.create_sheet('Respuestas')
+    base_headers = [
+        'respuesta_id',
+        'completada_en',
+        'dni',
+        'apellido_paterno',
+        'apellido_materno',
+        'nombres',
+        'escuela',
+    ]
+    ws.append(base_headers + [h['label'] for h in headers_preguntas])
+    for row in filas:
+        ws.append(
+            [
+                row['respuesta_id'],
+                row['completada_en'].isoformat() if row['completada_en'] else '',
+                row['dni'],
+                row['apellido_paterno'],
+                row['apellido_materno'],
+                row['nombres'],
+                row['escuela'],
+            ]
+            + [row.get(h['key'], '') for h in headers_preguntas]
+        )
+
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+
+    response = HttpResponse(
+        out.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename=\"reporte_encuesta_{encuesta.pk}.xlsx\"'
+    return response
+
+
+@gestor_login_required
 def gestor_encuesta_editar(request: HttpRequest, pk: int) -> HttpResponse:
     encuesta = _get_encuesta_gestor(pk)
     bloqueo = _redirect_si_no_editable(request, encuesta)
@@ -448,6 +603,89 @@ def gestor_pregunta_eliminar(request: HttpRequest, pk: int, pregunta_pk: int) ->
     pregunta.delete()
     messages.success(request, 'Pregunta eliminada.')
     return redirect('maestro:gestor_encuesta_editar', pk=encuesta.pk)
+
+
+def _datos_reglas_gestor(encuesta: Encuesta) -> dict:
+    preguntas = list(
+        encuesta.preguntas.prefetch_related('opciones').order_by('orden', 'pk')
+    )
+    disparadoras = [p for p in preguntas if p.tipo == Pregunta.TIPO_SELECCION_UNICA]
+    opciones_por_pregunta = {
+        str(p.pk): [
+            {'id': o.pk, 'texto': o.texto}
+            for o in p.opciones.all()
+        ]
+        for p in disparadoras
+    }
+    preguntas_posteriores = {
+        str(p.pk): [
+            {'id': q.pk, 'orden': q.orden, 'titulo': q.titulo}
+            for q in preguntas
+            if q.orden > p.orden
+        ]
+        for p in disparadoras
+    }
+    return {
+        'opciones_por_pregunta': opciones_por_pregunta,
+        'preguntas_posteriores': preguntas_posteriores,
+    }
+
+
+@gestor_login_required
+def gestor_encuesta_reglas(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    bloqueo = _redirect_si_no_editable(request, encuesta)
+    if bloqueo:
+        return bloqueo
+
+    reglas = reglas_para_encuesta(encuesta)
+
+    if request.method == 'POST':
+        form = ReglaOcultacionForm(encuesta, request.POST)
+        if form.is_valid():
+            regla = ReglaOcultacionPregunta(
+                encuesta=encuesta,
+                pregunta_disparadora=form.cleaned_data['pregunta_disparadora'],
+                opcion=form.cleaned_data['opcion'],
+            )
+            regla.save()
+            regla.preguntas_ocultas.set(form.cleaned_data['preguntas_ocultas'])
+            messages.success(request, 'Regla de ocultación creada.')
+            return redirect('maestro:gestor_encuesta_reglas', pk=encuesta.pk)
+    else:
+        form = ReglaOcultacionForm(encuesta)
+
+    datos_js = _datos_reglas_gestor(encuesta)
+    return render(
+        request,
+        'maestro/gestor_encuesta_reglas.html',
+        {
+            'dashboard_section': 'encuestas',
+            'encuesta': encuesta,
+            'reglas': reglas,
+            'form': form,
+            'opciones_por_pregunta': datos_js['opciones_por_pregunta'],
+            'preguntas_posteriores': datos_js['preguntas_posteriores'],
+        },
+    )
+
+
+@gestor_login_required
+@require_POST
+def gestor_encuesta_regla_eliminar(
+    request: HttpRequest,
+    pk: int,
+    regla_pk: int,
+) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    bloqueo = _redirect_si_no_editable(request, encuesta)
+    if bloqueo:
+        return bloqueo
+
+    regla = get_object_or_404(ReglaOcultacionPregunta, pk=regla_pk, encuesta=encuesta)
+    regla.delete()
+    messages.success(request, 'Regla eliminada.')
+    return redirect('maestro:gestor_encuesta_reglas', pk=encuesta.pk)
 
 
 def egresado_ingreso_dni(request: HttpRequest) -> HttpResponse:
@@ -650,6 +888,9 @@ def egresado_encuesta_responder(request: HttpRequest, pk: int) -> HttpResponse:
             queryset=FilaMatrizPregunta.objects.order_by('orden', 'pk'),
         ),
     )
+    preguntas = [p for p in preguntas if p.visible_para_egresado(egresado)]
+    reglas = reglas_para_encuesta(encuesta)
+    reglas_json = reglas_a_json(reglas)
 
     errores_pregunta: dict = {}
     solo_lectura = respuesta_guardada is not None
@@ -687,6 +928,7 @@ def egresado_encuesta_responder(request: HttpRequest, pk: int) -> HttpResponse:
             'preguntas_items': preguntas_items,
             'solo_lectura': solo_lectura,
             'respuesta_guardada': respuesta_guardada,
+            'reglas_json': reglas_json,
         },
     )
 

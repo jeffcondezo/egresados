@@ -1,0 +1,111 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Lógica condicional{% endblock %}
+{% block dashboard_heading %}Lógica condicional{% endblock %}
+{% block dashboard_subtitle %}Encuesta: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Lógica condicional</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Reglas configuradas</h3>
+            <p class="egresado-card__text">
+                Si el egresado elige una opción en una pregunta de selección única,
+                las preguntas indicadas se ocultarán en el formulario.
+            </p>
+        </div>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">Volver al editor</a>
+    </div>
+
+    {% if reglas %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Pregunta</th>
+                    <th>Opción</th>
+                    <th>Oculta</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for regla in reglas %}
+                <tr>
+                    <td>#{{ regla.pregunta_disparadora.orden }} — {{ regla.pregunta_disparadora.titulo }}</td>
+                    <td>{{ regla.opcion.texto }}</td>
+                    <td>
+                        {% for p in regla.preguntas_ocultas.all %}
+                        <span class="encuesta-badge encuesta-badge--alcance">#{{ p.orden }} {{ p.titulo|truncatechars:40 }}</span>
+                        {% endfor %}
+                    </td>
+                    <td>
+                        <form method="post" action="{% url 'maestro:gestor_encuesta_regla_eliminar' encuesta.pk regla.pk %}" class="encuesta-inline-form">
+                            {% csrf_token %}
+                            <button type="submit" class="egresado-btn egresado-btn--ghost egresado-btn--sm egresado-btn--danger" onclick="return confirm('¿Eliminar esta regla?');">Eliminar</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="egresado-empty-state">
+        <p class="egresado-empty-state__text">No hay reglas de ocultación configuradas.</p>
+    </div>
+    {% endif %}
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Nueva regla</h3>
+    <form method="post" class="egresado-form encuesta-reglas-form" id="encuesta-reglas-form" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+        <div class="egresado-message egresado-message--error">{{ form.non_field_errors.0 }}</div>
+        {% endif %}
+
+        <div class="egresado-form__grid">
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="egresado-form__label" for="{{ form.pregunta_disparadora.id_for_label }}">{{ form.pregunta_disparadora.label }}</label>
+                {{ form.pregunta_disparadora }}
+                {% if form.pregunta_disparadora.errors %}<div class="egresado-form__error">{{ form.pregunta_disparadora.errors.0 }}</div>{% endif %}
+                <p class="egresado-card__text">Solo preguntas de selección única.</p>
+            </div>
+
+            <div class="egresado-form__field egresado-form__field--wide encuesta-regla-opcion-field" id="regla-opcion-field">
+                <label class="egresado-form__label" for="{{ form.opcion.id_for_label }}">{{ form.opcion.label }}</label>
+                <select class="egresado-form__select" name="opcion" id="id_opcion_disparadora" required>
+                    <option value="">— Seleccione una opción —</option>
+                </select>
+                {% if form.opcion.errors %}<div class="egresado-form__error">{{ form.opcion.errors.0 }}</div>{% endif %}
+            </div>
+
+            <div class="egresado-form__field egresado-form__field--wide encuesta-regla-ocultas-field" id="regla-ocultas-field">
+                <span class="egresado-form__label">{{ form.preguntas_ocultas.label }}</span>
+                <div class="encuesta-reglas-checklist" id="preguntas-ocultas-container"></div>
+                {% if form.preguntas_ocultas.errors %}<div class="egresado-form__error">{{ form.preguntas_ocultas.errors.0 }}</div>{% endif %}
+                <p class="egresado-card__text">Solo puede ocultar preguntas posteriores a la disparadora.</p>
+            </div>
+        </div>
+
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar regla</button>
+        </div>
+    </form>
+</section>
+
+{{ opciones_por_pregunta|json_script:"reglas-opciones-data" }}
+{{ preguntas_posteriores|json_script:"reglas-posteriores-data" }}
+<script src="{% static 'maestro/js/encuesta-reglas-gestor.js' %}?v=1"></script>
+{% endblock %}

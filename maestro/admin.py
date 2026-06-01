@@ -8,6 +8,7 @@ from .models import (
     Gestor,
     OpcionPregunta,
     Pregunta,
+    ReglaOcultacionPregunta,
     RespuestaEncuesta,
     RespuestaMatriz,
     RespuestaPregunta,
@@ -52,17 +53,24 @@ class RespuestaEncuestaAdmin(admin.ModelAdmin):
 
 @admin.register(Encuesta)
 class EncuestaAdmin(admin.ModelAdmin):
-    list_display = ('titulo', 'estado', 'alcance', 'escuela', 'creado_por', 'actualizado_en')
-    list_filter = ('estado', 'alcance')
+    list_display = ('titulo', 'nivel', 'estado', 'alcance', 'escuela', 'creado_por', 'actualizado_en')
+    list_filter = ('estado', 'alcance', 'nivel')
     search_fields = ('titulo', 'descripcion', 'escuela')
     inlines = [PreguntaInline]
 
 
 @admin.register(Pregunta)
 class PreguntaAdmin(admin.ModelAdmin):
-    list_display = ('titulo', 'encuesta', 'tipo', 'orden', 'obligatoria')
-    list_filter = ('tipo', 'encuesta')
+    list_display = ('titulo', 'encuesta', 'tipo', 'alcance', 'escuela', 'orden', 'obligatoria')
+    list_filter = ('tipo', 'encuesta', 'alcance')
     inlines = [OpcionPreguntaInline, FilaMatrizPreguntaInline]
+
+
+@admin.register(ReglaOcultacionPregunta)
+class ReglaOcultacionPreguntaAdmin(admin.ModelAdmin):
+    list_display = ('encuesta', 'pregunta_disparadora', 'opcion')
+    list_filter = ('encuesta',)
+    filter_horizontal = ('preguntas_ocultas',)
 
 
 @admin.register(Gestor)
