@@ -2,7 +2,7 @@
 {% load static %}
 {% block dashboard_title %}Gestores · {% if es_edicion %}Editar encuesta{% else %}Nueva encuesta{% endif %}{% endblock %}
 {% block dashboard_heading %}{% if es_edicion %}Editar encuesta{% else %}Nueva encuesta{% endif %}{% endblock %}
-{% block dashboard_subtitle %}Defina el título, la descripción y el nivel académico al que se dirige la encuesta.{% endblock %}
+{% block dashboard_subtitle %}Defina el título, la descripción, el nivel académico y la audiencia de la encuesta.{% endblock %}
 {% block dashboard_breadcrumb %}
 <nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
     <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
@@ -18,7 +18,7 @@
         <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuestas_lista' %}">Volver al listado</a>
     </div>
 
-    <form method="post" class="egresado-form" novalidate>
+    <form method="post" class="egresado-form encuesta-datos-form" novalidate>
         {% csrf_token %}
 
         {% if form.non_field_errors %}
@@ -28,24 +28,17 @@
         {% endif %}
 
         <div class="egresado-form__grid">
-            {% for field in form %}
-            <div class="egresado-form__field{% if field.name == 'descripcion' or field.name == 'nivel' %} egresado-form__field--wide{% endif %}{% if field.name == 'nivel' %} encuesta-nivel-field{% endif %}">
-                <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {% if field.name == 'nivel' %}
-                <div class="encuesta-nivel-options">
-                    {% for radio in field %}
-                    <label class="encuesta-nivel-option">
-                        {{ radio.tag }}
-                        <span>{{ radio.choice_label }}</span>
-                    </label>
-                    {% endfor %}
-                </div>
-                {% else %}
-                {{ field }}
-                {% endif %}
-                {% if field.errors %}<div class="egresado-form__error">{{ field.errors.0 }}</div>{% endif %}
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
+                {{ form.titulo }}
+                {% if form.titulo.errors %}<div class="egresado-form__error">{{ form.titulo.errors.0 }}</div>{% endif %}
             </div>
-            {% endfor %}
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="egresado-form__label" for="{{ form.descripcion.id_for_label }}">{{ form.descripcion.label }}</label>
+                {{ form.descripcion }}
+                {% if form.descripcion.errors %}<div class="egresado-form__error">{{ form.descripcion.errors.0 }}</div>{% endif %}
+            </div>
+            {% include "maestro/partials/encuesta_audiencia_fields.html" %}
         </div>
 
         <div class="egresado-form__actions">
@@ -54,4 +47,5 @@
         </div>
     </form>
 </section>
+<script src="{% static 'maestro/js/encuesta-audiencia.js' %}"></script>
 {% endblock %}

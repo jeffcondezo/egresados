@@ -1,13 +1,19 @@
 {% extends "maestro/gestor_dashboard_base.html" %}
 {% block dashboard_title %}Gestores · Consulta alumnos{% endblock %}
 {% block dashboard_heading %}Consulta alumnos{% endblock %}
-{% block dashboard_subtitle %}Filtre alumnos por DNI o código para revisar sus datos registrados.{% endblock %}
+{% block dashboard_subtitle %}Consulte alumnos en SQL Server (Persona + alumnos_unheval) y verifique quién puede ingresar al sistema.{% endblock %}
 {% block dashboard_content %}
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">
         <div>
             <h3 class="egresado-card__title">Filtros de búsqueda</h3>
-            <p class="egresado-card__text">Ingrese uno o ambos criterios para listar alumnos.</p>
+            <p class="egresado-card__text">Ingrese DNI y/o código para listar alumnos con datos de personal y situación académica.</p>
+            {% if situaciones_permitidas %}
+            <p class="egresado-card__text">
+                Situaciones que permiten ingreso:
+                {% for sit in situaciones_permitidas %}{{ sit }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+            </p>
+            {% endif %}
         </div>
     </div>
 
@@ -42,13 +48,21 @@
     </form>
 </section>
 
+{% if not sql_disponible %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-message egresado-message--error">
+        No se pudo consultar SQL Server en este momento. Intente nuevamente más tarde.
+    </div>
+</section>
+{% endif %}
+
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">
         <div>
             <h3 class="egresado-card__title">Resultados</h3>
-            {% if filtros_aplicados %}
+            {% if filtros_aplicados and sql_disponible %}
             <p class="egresado-card__text">{{ alumnos|length }} alumno{{ alumnos|length|pluralize }} encontrado{{ alumnos|length|pluralize }}.</p>
-            {% else %}
+            {% elif not filtros_aplicados %}
             <p class="egresado-card__text">La tabla permanecerá vacía hasta que realice una búsqueda.</p>
             {% endif %}
         </div>
@@ -61,10 +75,11 @@
                 <tr>
                     <th>DNI</th>
                     <th>Código</th>
-                    <th>Apellidos</th>
-                    <th>Nombres</th>
-                    <th>Facultad</th>
+                    <th>Apellidos y nombres</th>
                     <th>Escuela</th>
+                    <th>Situación</th>
+                    <th>¿Puede ingresar?</th>
+                    <th>En el sistema</th>
                 </tr>
             </thead>
             <tbody>
@@ -72,21 +87,22 @@
                 <tr>
                     <td>{{ alumno.dni }}</td>
                     <td>{{ alumno.codigo|default:"-" }}</td>
-                    <td>{{ alumno.apellido_paterno }} {{ alumno.apellido_materno }}</td>
-                    <td>{{ alumno.nombres|default:"-" }}</td>
-                    <td>{{ alumno.facultad|default:"-" }}</td>
+                    <td>{{ alumno.nombre_completo }}</td>
                     <td>{{ alumno.escuela|default:"-" }}</td>
+                    <td>{{ alumno.desc_sit_alum }}{% if alumno.id_sit_alum %} ({{ alumno.id_sit_alum }}){% endif %}</td>
+                    <td>{% if alumno.puede_ingresar %}Sí{% else %}No{% endif %}</td>
+                    <td>{{ alumno.estado_sistema }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-    {% elif filtros_aplicados %}
+    {% elif filtros_aplicados and sql_disponible %}
     <div class="egresado-empty-state">
         <h3 class="egresado-empty-state__title">No se encontraron alumnos</h3>
-        <p class="egresado-empty-state__text">Pruebe con otro DNI o código para volver a consultar.</p>
+        <p class="egresado-empty-state__text">No hay coincidencias en Persona + alumnos_unheval con esos criterios.</p>
     </div>
-    {% else %}
+    {% elif not filtros_aplicados %}
     <div class="egresado-empty-state">
         <h3 class="egresado-empty-state__title">Sin resultados aún</h3>
         <p class="egresado-empty-state__text">Use los filtros superiores para cargar la tabla de alumnos.</p>

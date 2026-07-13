@@ -25,16 +25,45 @@ Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ en
             <p class="egresado-card__text">{{ encuesta.descripcion }}</p>
             {% endif %}
             <p class="egresado-card__text">{{ preguntas|length }} pregunta{{ preguntas|length|pluralize }} · {{ encuesta.get_nivel_display }}</p>
+            {% if encuesta.estado == 'publicada' %}
+            <p class="egresado-card__text">
+                Edición por egresado:
+                {% if encuesta.permite_edicion_egresado %}
+                <span class="encuesta-badge encuesta-badge--completada">Habilitada</span>
+                {% else %}
+                <span class="encuesta-badge encuesta-badge--pendiente">Deshabilitada</span>
+                {% endif %}
+            </p>
+            {% endif %}
         </div>
         <div class="egresado-actions">
             {% if encuesta.es_editable %}
             <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">Editar</a>
             {% endif %}
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Reporte</a>
+            {% if encuesta.estado == 'publicada' %}
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reenvio' encuesta.pk %}">Reenvío obligatorio</a>
+            {% endif %}
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuestas_lista' %}">Listado</a>
         </div>
     </div>
 </section>
+
+{% if encuesta.estado == 'publicada' %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Edición de respuestas por egresados</h3>
+    <form method="post" class="egresado-form">
+        {% csrf_token %}
+        <label class="encuesta-preview-check">
+            <input type="checkbox" name="permite_edicion_egresado"{% if encuesta.permite_edicion_egresado %} checked{% endif %}>
+            Permitir que los egresados editen sus respuestas mientras la encuesta esté publicada
+        </label>
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar configuración</button>
+        </div>
+    </form>
+</section>
+{% endif %}
 
 {% if preguntas %}
 <section class="egresado-grid encuesta-detalle-preguntas">

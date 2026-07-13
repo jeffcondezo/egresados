@@ -1,7 +1,7 @@
 {% extends "maestro/gestor_dashboard_base.html" %}
 {% load static %}
 {% block dashboard_title %}Gestores · Reporte · {{ encuesta.titulo }}{% endblock %}
-{% block dashboard_heading %}Reporte{% endblock %}
+{% block dashboard_heading %}Reporte por pregunta{% endblock %}
 {% block dashboard_subtitle %}Encuesta: {{ encuesta.titulo }}{% endblock %}
 {% block dashboard_breadcrumb %}
 <nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
@@ -9,7 +9,7 @@
     <span class="gestor-breadcrumb__sep">/</span>
     <a href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">{{ encuesta.titulo }}</a>
     <span class="gestor-breadcrumb__sep">/</span>
-    <span>Reporte</span>
+    <span>Por pregunta</span>
 </nav>
 {% endblock %}
 {% block dashboard_content %}
@@ -109,7 +109,7 @@
         </div>
 
         <div class="encuesta-preview-field" data-reporte-pregunta-id="{{ pregunta.pk }}">
-            {% if item.tipo == 'seleccion_unica' or item.tipo == 'seleccion_multiple' %}
+            {% if item.tipo == 'seleccion_unica' or item.tipo == 'seleccion_multiple' or item.tipo == 'seleccion_multiple_cursos' %}
                 {% if item.opciones %}
                 <canvas class="reporte-chart" data-reporte-chart="bar" height="120"></canvas>
                 <div class="egresado-table-wrap">
@@ -207,4 +207,3 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="{% static 'maestro/js/encuesta-reporte-filtros.js' %}?v=1"></script>
 {% endblock %}
-

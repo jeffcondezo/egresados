@@ -1,0 +1,146 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Completados · {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_heading %}Alumnos que completaron{% endblock %}
+{% block dashboard_subtitle %}Encuesta: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Completados</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Resumen de asistencia</h3>
+            <p class="egresado-card__text">
+                {{ asistencia.total_elegibles }} elegible{{ asistencia.total_elegibles|pluralize }},
+                {{ asistencia.total_completados }} completado{{ asistencia.total_completados|pluralize }} y
+                {{ asistencia.total_pendientes }} pendiente{{ asistencia.total_pendientes|pluralize }}.
+                Avance: {{ asistencia.porcentaje_avance }}%.
+            </p>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">Volver</a>
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_reporte_completados_excel' encuesta.pk %}{% if query_string %}?{{ query_string }}{% endif %}">Descargar Excel</a>
+        </div>
+    </div>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Filtros</h3>
+            <p class="egresado-card__text">Filtre por escuela o rango de fechas de completado.</p>
+        </div>
+    </div>
+
+    <form method="get" class="gestor-filter-bar" novalidate>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_escuela">Escuela</label>
+            <select class="egresado-form__select" id="id_escuela" name="escuela">
+                <option value="">Todas</option>
+                {% for e in meta_reportes.escuelas %}
+                <option value="{{ e }}" {% if filtros.escuela == e %}selected{% endif %}>{{ e }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_desde">Desde</label>
+            <input class="egresado-form__input" id="id_desde" name="desde" type="date" value="{{ request.GET.desde }}">
+        </div>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_hasta">Hasta</label>
+            <input class="egresado-form__input" id="id_hasta" name="hasta" type="date" value="{{ request.GET.hasta }}">
+        </div>
+        <div class="gestor-filter-bar__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Aplicar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte_completados' encuesta.pk %}">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Listado de completados</h3>
+            <p class="egresado-card__text">
+                {% if completados_page.paginator.count %}
+                Mostrando {{ completados_page.start_index }}–{{ completados_page.end_index }} de {{ completados_page.paginator.count }}.
+                {% else %}
+                No hay usuarios completados con estos filtros.
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    {% if completados_page.paginator.count %}
+    {% if encuesta.estado == 'publicada' %}
+    <form method="post" action="{% url 'maestro:gestor_encuesta_reporte_completados_reenvio' encuesta.pk %}">
+        {% csrf_token %}
+    {% endif %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    {% if encuesta.estado == 'publicada' %}<th><input type="checkbox" id="seleccionar-todos-completados" aria-label="Seleccionar todos"></th>{% endif %}
+                    <th>DNI</th>
+                    <th>Código</th>
+                    <th>Facultad</th>
+                    <th>Escuela</th>
+                    <th>Situación académica</th>
+                    <th>Tiempo de estudio</th>
+                    <th>Nombre</th>
+                    <th>Completada en</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in filas %}
+                <tr>
+                    {% if encuesta.estado == 'publicada' %}
+                    <td><input type="checkbox" name="egresado_ids" value="{{ fila.egresado_id }}"></td>
+                    {% endif %}
+                    <td>{{ fila.dni }}</td>
+                    <td>{{ fila.codigo|default:"-" }}</td>
+                    <td>{{ fila.facultad|default:"-" }}</td>
+                    <td>{{ fila.escuela|default:"-" }}</td>
+                    <td>{{ fila.situacion_academica|default:"-" }}</td>
+                    <td>{{ fila.tiempo_estudio|default:"-" }}</td>
+                    <td>{{ fila.nombre_completo }}</td>
+                    <td>{% if fila.completada_en %}{{ fila.completada_en|date:"d/m/Y H:i" }}{% else %}-{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if encuesta.estado == 'publicada' %}
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Requerir reenvío</button>
+        </div>
+    </form>
+    {% endif %}
+    {% if completados_page.has_other_pages %}
+    <nav class="gestor-pagination" aria-label="Paginación de completados">
+        {% if completados_page.has_previous %}
+        <a class="egresado-btn egresado-btn--ghost" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ completados_page.previous_page_number }}">Anterior</a>
+        {% endif %}
+        <span class="gestor-pagination__status">Página {{ completados_page.number }} de {{ completados_page.paginator.num_pages }}</span>
+        {% if completados_page.has_next %}
+        <a class="egresado-btn egresado-btn--ghost" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ completados_page.next_page_number }}">Siguiente</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin completados</h3>
+        <p class="egresado-empty-state__text">Ningún egresado elegible completó la encuesta con los filtros aplicados.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

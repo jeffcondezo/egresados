@@ -39,6 +39,9 @@
                         <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">
                             {{ encuesta.get_estado_display }}
                         </span>
+                        {% if encuesta.estado == 'publicada' and encuesta.permite_edicion_egresado %}
+                        <span class="encuesta-badge encuesta-badge--edicion">Edición ON</span>
+                        {% endif %}
                     </td>
                     <td>
                         {% if encuesta.estado == 'publicada' %}

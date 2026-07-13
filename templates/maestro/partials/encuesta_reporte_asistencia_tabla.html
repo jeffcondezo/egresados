@@ -1,0 +1,38 @@
+<div class="egresado-table-wrap">
+    <table class="egresado-table">
+        <thead>
+            <tr>
+                <th>DNI</th>
+                <th>Código</th>
+                <th>Facultad</th>
+                <th>Escuela</th>
+                <th>Situación académica</th>
+                <th>Tiempo de estudio</th>
+                <th>Nombre</th>
+                {% if mostrar_completada %}
+                <th>Completada en</th>
+                {% else %}
+                <th>Estado de cuenta</th>
+                {% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for fila in filas %}
+            <tr>
+                <td>{{ fila.dni }}</td>
+                <td>{{ fila.codigo|default:"-" }}</td>
+                <td>{{ fila.facultad|default:"-" }}</td>
+                <td>{{ fila.escuela|default:"-" }}</td>
+                <td>{{ fila.situacion_academica|default:"-" }}</td>
+                <td>{{ fila.tiempo_estudio|default:"-" }}</td>
+                <td>{{ fila.nombre_completo }}</td>
+                {% if mostrar_completada %}
+                <td>{% if fila.completada_en %}{{ fila.completada_en|date:"d/m/Y H:i" }}{% else %}-{% endif %}</td>
+                {% else %}
+                <td>{{ fila.estado_cuenta|default:"-" }}</td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

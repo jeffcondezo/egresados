@@ -1,0 +1,145 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Auditoría{% endblock %}
+{% block dashboard_heading %}Auditoría de encuestas{% endblock %}
+{% block dashboard_subtitle %}Registro de envíos y ediciones de respuestas por egresados.{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Filtros</h3>
+    <form method="get" class="egresado-form encuesta-filtros-form">
+        <div class="egresado-form__grid">
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="filtro-encuesta">Encuesta</label>
+                <select class="egresado-form__select" id="filtro-encuesta" name="encuesta">
+                    <option value="">Todas</option>
+                    {% for encuesta in encuestas_publicadas %}
+                    <option value="{{ encuesta.pk }}"{% if filtros.encuesta == encuesta.pk|stringformat:"s" %} selected{% endif %}>{{ encuesta.titulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="filtro-dni">DNI egresado</label>
+                <input class="egresado-form__input" id="filtro-dni" type="text" name="dni" value="{{ filtros.dni }}" placeholder="Ej. 90000001">
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="filtro-tipo">Tipo de evento</label>
+                <select class="egresado-form__select" id="filtro-tipo" name="tipo">
+                    <option value="">Todos</option>
+                    <option value="envio_inicial"{% if filtros.tipo == 'envio_inicial' %} selected{% endif %}>Envío inicial</option>
+                    <option value="edicion"{% if filtros.tipo == 'edicion' %} selected{% endif %}>Edición</option>
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="filtro-desde">Desde</label>
+                <input class="egresado-form__input" id="filtro-desde" type="date" name="desde" value="{{ filtros.desde }}">
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="filtro-hasta">Hasta</label>
+                <input class="egresado-form__input" id="filtro-hasta" type="date" name="hasta" value="{{ filtros.hasta }}">
+            </div>
+        </div>
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Filtrar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_auditoria_index' %}">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+{% if filtros.dni and respuestas_egresado %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Encuestas registradas por {{ filtros.dni }}</h3>
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Encuesta</th>
+                    <th>Enviada</th>
+                    <th>Última edición</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for respuesta in respuestas_egresado %}
+                <tr>
+                    <td>{{ respuesta.encuesta.titulo }}</td>
+                    <td>{{ respuesta.completada_en|date:"d/m/Y H:i" }}</td>
+                    <td>{{ respuesta.actualizada_en|date:"d/m/Y H:i"|default:"—" }}</td>
+                    <td class="egresado-table__actions">
+                        {% with evento=respuesta.eventos_ordenados.0 %}
+                        {% if evento %}
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_auditoria_detalle' evento.pk %}">Ver detalle</a>
+                        {% else %}
+                        <span class="egresado-card__text">—</span>
+                        {% endif %}
+                        {% endwith %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Eventos del sistema</h3>
+    {% if eventos %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Egresado</th>
+                    <th>Encuesta</th>
+                    <th>Tipo</th>
+                    <th>Resumen</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for evento in eventos %}
+                <tr>
+                    <td>{{ evento.registrado_en|date:"d/m/Y H:i" }}</td>
+                    <td>{{ evento.egresado.nombre_completo }}<br><span class="egresado-card__text">{{ evento.egresado.dni }}</span></td>
+                    <td>{{ evento.encuesta.titulo }}</td>
+                    <td>
+                        {% if evento.tipo == 'envio_inicial' %}
+                        <span class="encuesta-badge encuesta-badge--completada">Envío inicial</span>
+                        {% else %}
+                        <span class="encuesta-badge encuesta-badge--edicion">Edición</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if evento.tipo == 'edicion' %}
+                        {{ evento.total_cambios }} cambio{{ evento.total_cambios|pluralize }}
+                        {% else %}
+                        Respuestas registradas
+                        {% endif %}
+                    </td>
+                    <td class="egresado-table__actions">
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_auditoria_detalle' evento.pk %}">Ver detalle</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <div class="egresado-pagination">
+        {% if page_obj.has_previous %}
+        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="?page={{ page_obj.previous_page_number }}&encuesta={{ filtros.encuesta }}&dni={{ filtros.dni }}&tipo={{ filtros.tipo }}&desde={{ filtros.desde }}&hasta={{ filtros.hasta }}">Anterior</a>
+        {% endif %}
+        <span class="egresado-card__text">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="?page={{ page_obj.next_page_number }}&encuesta={{ filtros.encuesta }}&dni={{ filtros.dni }}&tipo={{ filtros.tipo }}&desde={{ filtros.desde }}&hasta={{ filtros.hasta }}">Siguiente</a>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="egresado-empty-state">
+        <p class="egresado-empty-state__text">No hay eventos que coincidan con los filtros.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

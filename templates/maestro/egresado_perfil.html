@@ -16,6 +16,26 @@
     </a>
 </section>
 
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Constancia de satisfacción</h3>
+    {% if puede_descargar_constancia %}
+    <p class="egresado-card__text">
+        Puede descargar su constancia de satisfacción y actualización de datos en formato PDF.
+        El documento incluye un código QR para verificación pública.
+    </p>
+    <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:egresado_constancia_descargar' %}">
+        Descargar constancia (PDF)
+    </a>
+    {% else %}
+    <p class="egresado-card__text">
+        Para descargar la constancia debe completar todas sus encuestas pendientes.
+    </p>
+    <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_encuestas_lista' %}">
+        Ver encuestas
+    </a>
+    {% endif %}
+</section>
+
 <section class="egresado-grid">
     <article class="egresado-card">
         <h3 class="egresado-card__title">Información personal</h3>

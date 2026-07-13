@@ -1,0 +1,76 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Detalle auditoría{% endblock %}
+{% block dashboard_heading %}Detalle de auditoría{% endblock %}
+{% block dashboard_subtitle %}{{ evento.get_tipo_display }} — {{ evento.egresado.nombre_completo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_auditoria_index' %}">Auditoría</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Evento #{{ evento.pk }}</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Información del evento</h3>
+            <p class="egresado-card__text">Fecha: {{ evento.registrado_en|date:"d/m/Y H:i" }}</p>
+            <p class="egresado-card__text">Egresado: {{ evento.egresado.nombre_completo }} (DNI {{ evento.egresado.dni }})</p>
+            <p class="egresado-card__text">Encuesta: {{ evento.encuesta.titulo }}</p>
+            <p class="egresado-card__text">
+                Tipo:
+                {% if evento.tipo == 'envio_inicial' %}
+                <span class="encuesta-badge encuesta-badge--completada">Envío inicial</span>
+                {% else %}
+                <span class="encuesta-badge encuesta-badge--edicion">Edición</span>
+                {% endif %}
+            </p>
+        </div>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_auditoria_index' %}?dni={{ evento.egresado.dni }}&encuesta={{ evento.encuesta.pk }}">Volver</a>
+    </div>
+</section>
+
+{% if evento.tipo == 'edicion' and evento.cambios %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Cambios realizados</h3>
+    <div class="egresado-table-wrap">
+        <table class="egresado-table auditoria-diff-table">
+            <thead>
+                <tr>
+                    <th>Pregunta</th>
+                    <th>Antes</th>
+                    <th>Después</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cambio in evento.cambios %}
+                <tr>
+                    <td>{{ cambio.titulo }}</td>
+                    <td>{{ cambio.antes }}</td>
+                    <td>{{ cambio.despues }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">
+        {% if evento.tipo == 'envio_inicial' %}Respuestas registradas{% else %}Estado final{% endif %}
+    </h3>
+    <div class="egresado-data">
+        {% for pregunta_id, item in evento.snapshot_despues.items %}
+        <div class="egresado-data__item egresado-data__item--wide">
+            <span class="egresado-data__label">{{ item.titulo }}</span>
+            <p class="egresado-data__value">{{ item.valor }}</p>
+        </div>
+        {% empty %}
+        <p class="egresado-card__text">Sin respuestas registradas.</p>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

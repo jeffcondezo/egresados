@@ -29,15 +29,23 @@
                 <tr>
                     <td>{{ encuesta.titulo }}</td>
                     <td>
-                        {% if encuesta.ya_respondio %}
+                        {% if encuesta.pk in encuestas_reenvio_pendientes_ids %}
+                        <span class="encuesta-badge encuesta-badge--pendiente">Reenvío pendiente</span>
+                        {% elif encuesta.ya_respondio %}
                         <span class="encuesta-badge encuesta-badge--completada">Completada</span>
                         {% else %}
                         <span class="encuesta-badge encuesta-badge--pendiente">Pendiente</span>
                         {% endif %}
                     </td>
                     <td>
-                        {% if encuesta.ya_respondio %}
-                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:egresado_encuesta_responder' encuesta.pk %}">Ver completada</a>
+                        {% if encuesta.pk in encuestas_reenvio_pendientes_ids %}
+                        <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:egresado_encuesta_responder' encuesta.pk %}">Volver a responder</a>
+                        {% elif encuesta.ya_respondio %}
+                            {% if encuesta.pk in encuestas_editables_ids %}
+                            <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:egresado_encuesta_responder' encuesta.pk %}">Editar respuestas</a>
+                            {% else %}
+                            <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:egresado_encuesta_responder' encuesta.pk %}">Ver completada</a>
+                            {% endif %}
                         {% else %}
                         <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:egresado_encuesta_responder' encuesta.pk %}">Responder</a>
                         {% endif %}

@@ -1,0 +1,57 @@
+<div class="egresado-form__field egresado-form__field--wide encuesta-nivel-field">
+    <label class="egresado-form__label">{{ form.nivel.label }}</label>
+    <div class="encuesta-nivel-options">
+        {% for radio in form.nivel %}
+        <label class="encuesta-nivel-option">
+            {{ radio.tag }}
+            <span>{{ radio.choice_label }}</span>
+        </label>
+        {% endfor %}
+    </div>
+    {% if form.nivel.errors %}<div class="egresado-form__error">{{ form.nivel.errors.0 }}</div>{% endif %}
+</div>
+
+<div class="egresado-form__field egresado-form__field--wide encuesta-audiencia-panel" id="encuesta-pregrado-panel">
+    <label class="egresado-form__label" for="{{ form.carreras_pregrado.id_for_label }}">{{ form.carreras_pregrado.label }}</label>
+    <div class="encuesta-grupos-pregrado" role="group" aria-label="Selección rápida por grupo">
+        <span class="encuesta-grupos-pregrado__label">Selección rápida:</span>
+        {% for clave, etiqueta, cantidad in grupos_pregrado %}
+        <button type="button" class="egresado-btn egresado-btn--ghost egresado-btn--sm encuesta-grupo-btn" data-grupo="{{ clave }}">
+            {{ etiqueta }} <span class="encuesta-grupo-btn__count">({{ cantidad }})</span>
+        </button>
+        {% endfor %}
+        <button type="button" class="egresado-btn egresado-btn--ghost egresado-btn--sm encuesta-grupo-btn" data-grupo="todas">
+            Todas
+        </button>
+        <button type="button" class="egresado-btn egresado-btn--ghost egresado-btn--sm encuesta-grupo-btn encuesta-grupo-btn--clear" data-grupo="limpiar">
+            Limpiar
+        </button>
+    </div>
+    <p class="egresado-card__text encuesta-grupos-pregrado__hint">
+        ICACIT: Agroindustrial, Agronómica, Industrial, Civil y Arquitectura. CONEAU: el resto de carreras de pregrado.
+    </p>
+    {{ form.carreras_pregrado }}
+    <p class="egresado-card__text encuesta-multiselect-hint">Mantenga Ctrl (o Cmd en Mac) para seleccionar varias carreras.</p>
+    {% if form.carreras_pregrado.errors %}<div class="egresado-form__error">{{ form.carreras_pregrado.errors.0 }}</div>{% endif %}
+</div>
+
+<div class="egresado-form__field egresado-form__field--wide encuesta-audiencia-panel" id="encuesta-posgrado-panel">
+    <label class="egresado-form__label">{{ form.tipo_posgrado.label }}</label>
+    <div class="encuesta-tipo-posgrado-options">
+        {% for radio in form.tipo_posgrado %}
+        <label class="encuesta-nivel-option">
+            {{ radio.tag }}
+            <span>{{ radio.choice_label }}</span>
+        </label>
+        {% endfor %}
+    </div>
+    {% if form.tipo_posgrado.errors %}<div class="egresado-form__error">{{ form.tipo_posgrado.errors.0 }}</div>{% endif %}
+
+    <label class="egresado-form__label encuesta-programas-label" for="{{ form.programas_posgrado.id_for_label }}">{{ form.programas_posgrado.label }}</label>
+    {{ form.programas_posgrado }}
+    <p class="egresado-card__text encuesta-multiselect-hint">Mantenga Ctrl (o Cmd en Mac) para seleccionar varios programas.</p>
+    {% if form.programas_posgrado.errors %}<div class="egresado-form__error">{{ form.programas_posgrado.errors.0 }}</div>{% endif %}
+</div>
+
+<script type="application/json" id="programas-posgrado-catalogo">{{ programas_posgrado_json|safe }}</script>
+<script type="application/json" id="grupos-pregrado-catalogo">{{ grupos_pregrado_json|safe }}</script>

@@ -1,0 +1,73 @@
+{% extends "maestro/egresado_dashboard_base.html" %}
+{% block dashboard_title %}Egresados · Bolsa laboral{% endblock %}
+{% block dashboard_heading %}Bolsa laboral{% endblock %}
+{% block dashboard_subtitle %}Oportunidades de empleo publicadas por la universidad.{% endblock %}
+{% block dashboard_content %}
+{% if not al_dia %}
+<section class="egresado-card egresado-card--wide bolsa-laboral-restricted">
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Acceso restringido</h3>
+        <p class="egresado-empty-state__text">
+            Debe completar todas sus encuestas pendientes para ver la bolsa laboral.
+        </p>
+        {% if encuestas_pendientes %}
+        <ul class="bolsa-laboral-pendientes">
+            {% for encuesta in encuestas_pendientes %}
+            <li class="bolsa-laboral-pendientes__item">{{ encuesta.titulo }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:egresado_encuestas_lista' %}">Ir a encuestas</a>
+    </div>
+</section>
+{% elif publicaciones %}
+<section class="egresado-card egresado-card--wide bolsa-laboral-header">
+    <div class="egresado-card__header">
+        <div>
+            <p class="bolsa-laboral-header__eyebrow">Oportunidades</p>
+            <h3 class="egresado-card__title">Ofertas publicadas</h3>
+            <p class="egresado-card__text">
+                {{ publicaciones|length }} publicación{{ publicaciones|length|pluralize:"es" }} disponible{{ publicaciones|length|pluralize }} para usted.
+            </p>
+        </div>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_encuestas_lista' %}">Ver encuestas</a>
+    </div>
+</section>
+
+<section class="bolsa-laboral-grid">
+    {% for publicacion in publicaciones %}
+    <article class="egresado-card bolsa-laboral-card">
+        <div class="bolsa-laboral-card__media{% if not publicacion.imagen %} bolsa-laboral-card__media--placeholder{% endif %}">
+            {% if publicacion.imagen %}
+            <img
+                class="bolsa-laboral-card__img"
+                src="{{ publicacion.imagen.url }}"
+                alt="{{ publicacion.titulo }}"
+            >
+            {% endif %}
+            <span class="bolsa-laboral-card__badge">Bolsa laboral</span>
+        </div>
+        <div class="bolsa-laboral-card__body">
+            <h3 class="bolsa-laboral-card__title">{{ publicacion.titulo }}</h3>
+            <p class="bolsa-laboral-card__excerpt">{{ publicacion.descripcion|truncatewords:30 }}</p>
+            <div class="bolsa-laboral-card__footer">
+                <a
+                    class="egresado-btn egresado-btn--primary egresado-btn--sm"
+                    href="{% url 'maestro:egresado_bolsa_laboral_detalle' publicacion.pk %}"
+                >
+                    Ver detalle
+                </a>
+            </div>
+        </div>
+    </article>
+    {% endfor %}
+</section>
+{% else %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin ofertas</h3>
+        <p class="egresado-empty-state__text">No hay publicaciones disponibles en este momento.</p>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

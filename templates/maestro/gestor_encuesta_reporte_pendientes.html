@@ -1,0 +1,95 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Pendientes · {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_heading %}Alumnos pendientes{% endblock %}
+{% block dashboard_subtitle %}Encuesta: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Pendientes</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Resumen de asistencia</h3>
+            <p class="egresado-card__text">
+                {{ asistencia.total_elegibles }} elegible{{ asistencia.total_elegibles|pluralize }},
+                {{ asistencia.total_completados }} completado{{ asistencia.total_completados|pluralize }} y
+                {{ asistencia.total_pendientes }} pendiente{{ asistencia.total_pendientes|pluralize }}.
+                Avance: {{ asistencia.porcentaje_avance }}%.
+            </p>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">Volver</a>
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_reporte_pendientes_excel' encuesta.pk %}{% if query_string %}?{{ query_string }}{% endif %}">Descargar Excel</a>
+        </div>
+    </div>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Filtros</h3>
+            <p class="egresado-card__text">Filtre por escuela.</p>
+        </div>
+    </div>
+
+    <form method="get" class="gestor-filter-bar" novalidate>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_escuela">Escuela</label>
+            <select class="egresado-form__select" id="id_escuela" name="escuela">
+                <option value="">Todas</option>
+                {% for e in meta_reportes.escuelas %}
+                <option value="{{ e }}" {% if filtros.escuela == e %}selected{% endif %}>{{ e }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="gestor-filter-bar__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Aplicar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte_pendientes' encuesta.pk %}">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Listado de pendientes</h3>
+            <p class="egresado-card__text">
+                {% if pendientes_page.paginator.count %}
+                Mostrando {{ pendientes_page.start_index }}–{{ pendientes_page.end_index }} de {{ pendientes_page.paginator.count }}.
+                {% else %}
+                No hay usuarios pendientes con estos filtros.
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    {% if pendientes_page.paginator.count %}
+    {% include "maestro/partials/encuesta_reporte_asistencia_tabla.html" with mostrar_completada=False %}
+    {% if pendientes_page.has_other_pages %}
+    <nav class="gestor-pagination" aria-label="Paginación de pendientes">
+        {% if pendientes_page.has_previous %}
+        <a class="egresado-btn egresado-btn--ghost" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ pendientes_page.previous_page_number }}">Anterior</a>
+        {% endif %}
+        <span class="gestor-pagination__status">Página {{ pendientes_page.number }} de {{ pendientes_page.paginator.num_pages }}</span>
+        {% if pendientes_page.has_next %}
+        <a class="egresado-btn egresado-btn--ghost" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ pendientes_page.next_page_number }}">Siguiente</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin pendientes</h3>
+        <p class="egresado-empty-state__text">Todos los egresados elegibles ya completaron la encuesta.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

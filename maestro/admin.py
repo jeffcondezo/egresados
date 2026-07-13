@@ -2,16 +2,23 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
 from .models import (
+    ConfiguracionLoginEgresado,
     Egresado,
     Encuesta,
+    EventoAuditoriaEncuesta,
     FilaMatrizPregunta,
     Gestor,
+    ObligacionReenvioEncuesta,
     OpcionPregunta,
     Pregunta,
+    ProgramaAcademico,
+    PublicacionBolsaLaboral,
     ReglaOcultacionPregunta,
     RespuestaEncuesta,
     RespuestaMatriz,
     RespuestaPregunta,
+    RespuestaPreguntaCurso,
+    SincronizacionEscuelas,
 )
 
 
@@ -41,6 +48,19 @@ class RespuestaMatrizInline(admin.TabularInline):
     model = RespuestaMatriz
     extra = 0
     readonly_fields = ('fila', 'opcion')
+
+
+class RespuestaPreguntaCursoInline(admin.TabularInline):
+    model = RespuestaPreguntaCurso
+    extra = 0
+    readonly_fields = ('clave', 'etiqueta', 'es_ninguno')
+
+
+@admin.register(RespuestaPregunta)
+class RespuestaPreguntaAdmin(admin.ModelAdmin):
+    list_display = ('respuesta_encuesta', 'pregunta', 'opcion')
+    list_filter = ('pregunta__encuesta', 'pregunta')
+    inlines = [RespuestaPreguntaCursoInline]
 
 
 @admin.register(RespuestaEncuesta)
@@ -75,7 +95,33 @@ class ReglaOcultacionPreguntaAdmin(admin.ModelAdmin):
 
 @admin.register(Gestor)
 class GestorAdmin(BaseUserAdmin):
-    pass
+    list_display = BaseUserAdmin.list_display + ('es_administrador',)
+    fieldsets = BaseUserAdmin.fieldsets + (
+        ('Rol', {'fields': ('es_administrador',)}),
+    )
+    add_fieldsets = BaseUserAdmin.add_fieldsets + (
+        ('Rol', {'fields': ('es_administrador',)}),
+    )
+
+
+@admin.register(ConfiguracionLoginEgresado)
+class ConfiguracionLoginEgresadoAdmin(admin.ModelAdmin):
+    list_display = ('id', 'situaciones_alumno_permitidas', 'actualizado_en', 'actualizado_por')
+    readonly_fields = ('actualizado_en',)
+
+
+@admin.register(ProgramaAcademico)
+class ProgramaAcademicoAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'nivel', 'tipo_posgrado', 'cod_fac', 'cod_eap', 'facultad', 'activo', 'orden')
+    list_filter = ('nivel', 'tipo_posgrado', 'activo', 'id_niv_acad')
+    search_fields = ('nombre', 'facultad', 'cod_fac', 'cod_eap')
+    ordering = ('nivel', 'tipo_posgrado', 'orden', 'nombre')
+
+
+@admin.register(SincronizacionEscuelas)
+class SincronizacionEscuelasAdmin(admin.ModelAdmin):
+    list_display = ('id', 'actualizado_en', 'actualizado_por', 'total_programas')
+    readonly_fields = ('actualizado_en', 'actualizado_por', 'total_programas')
 
 
 @admin.register(Egresado)
@@ -100,7 +146,6 @@ class EgresadoAdmin(admin.ModelAdmin):
             {
                 'fields': (
                     'dni',
-                    'codigo',
                     ('apellido_paterno', 'apellido_materno'),
                     'nombres',
                     'sexo',
@@ -122,6 +167,10 @@ class EgresadoAdmin(admin.ModelAdmin):
             'Datos académicos',
             {
                 'fields': (
+                    'codigo',
+                    'id_sit_alum',
+                    'situacion_academica',
+                    'tiempo_estudio',
                     'anio_ingreso',
                     'anio_egreso',
                     'facultad',
@@ -139,4 +188,61 @@ class EgresadoAdmin(admin.ModelAdmin):
                 )
             },
         ),
+    )
+
+
+@admin.register(EventoAuditoriaEncuesta)
+class EventoAuditoriaEncuestaAdmin(admin.ModelAdmin):
+    list_display = (
+        'registrado_en',
+        'tipo',
+        'egresado',
+        'encuesta',
+        'total_cambios_display',
+    )
+    list_filter = ('tipo', 'encuesta')
+    search_fields = ('egresado__dni', 'egresado__apellido_paterno', 'encuesta__titulo')
+    readonly_fields = (
+        'tipo',
+        'respuesta_encuesta',
+        'encuesta',
+        'egresado',
+        'registrado_en',
+        'snapshot_antes',
+        'snapshot_despues',
+        'cambios',
+    )
+
+    @admin.display(description='Cambios')
+    def total_cambios_display(self, obj: EventoAuditoriaEncuesta) -> int:
+        return obj.total_cambios
+
+
+@admin.register(PublicacionBolsaLaboral)
+class PublicacionBolsaLaboralAdmin(admin.ModelAdmin):
+    list_display = ('titulo', 'estado', 'creado_por', 'actualizado_en')
+    list_filter = ('estado',)
+    search_fields = ('titulo', 'descripcion')
+
+
+@admin.register(ObligacionReenvioEncuesta)
+class ObligacionReenvioEncuestaAdmin(admin.ModelAdmin):
+    list_display = (
+        'encuesta',
+        'egresado',
+        'origen',
+        'activa',
+        'solicitada_en',
+        'cumplida_en',
+    )
+    list_filter = ('origen', 'activa', 'encuesta')
+    search_fields = ('egresado__dni', 'egresado__apellido_paterno', 'encuesta__titulo')
+    readonly_fields = (
+        'encuesta',
+        'egresado',
+        'origen',
+        'solicitado_por',
+        'solicitada_en',
+        'cumplida_en',
+        'activa',
     )

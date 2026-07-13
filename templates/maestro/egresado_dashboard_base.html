@@ -28,6 +28,12 @@
                 >
                     Encuesta
                 </a>
+                <a
+                    class="egresado-sidebar__link{% if dashboard_section == 'bolsa_laboral' %} egresado-sidebar__link--active{% endif %}"
+                    href="{% url 'maestro:egresado_bolsa_laboral_lista' %}"
+                >
+                    Bolsa laboral
+                </a>
                 <span class="egresado-sidebar__link egresado-sidebar__link--disabled" aria-disabled="true">
                     Manual
                 </span>

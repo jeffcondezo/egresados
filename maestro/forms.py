@@ -2,14 +2,126 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.forms import inlineformset_factory
 
-from .escuelas_catalogo import choices_escuelas_formulario, escuela_es_valida
-from .models import Egresado, Encuesta, FilaMatrizPregunta, OpcionPregunta, Pregunta, ReglaOcultacionPregunta
+from .escuelas_catalogo import choices_carreras_pregrado, choices_escuelas_formulario, escuela_es_valida, resolver_nombre_escuela
+from .models import (
+    ConfiguracionLoginEgresado,
+    Egresado,
+    Encuesta,
+    FilaMatrizPregunta,
+    ObligacionReenvioEncuesta,
+    OpcionPregunta,
+    Pregunta,
+    PublicacionBolsaLaboral,
+    ReglaOcultacionPregunta,
+)
+from .posgrado_catalogo import (
+    TIPO_POSGRADO_CHOICES,
+    choices_programas_por_tipo,
+    programa_es_valido,
+    resolver_nombre_programa,
+)
 
 _FORM_INPUT = 'egresado-form__input'
 _FORM_SELECT = 'egresado-form__select'
 _FORM_TEXTAREA = 'egresado-form__textarea'
 
 _AUTH_INPUT = 'auth-input'
+_PASSWORD_MIN_LENGTH = 8
+
+
+class _EgresadoPasswordMixin:
+    def clean_password1(self) -> str:
+        password1 = self.cleaned_data.get('password1', '')
+        if len(password1) < _PASSWORD_MIN_LENGTH:
+            raise forms.ValidationError(
+                f'La contraseña debe tener al menos {_PASSWORD_MIN_LENGTH} caracteres.'
+            )
+        return password1
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        password1 = cleaned.get('password1')
+        password2 = cleaned.get('password2')
+        if password1 and password2 and password1 != password2:
+            self.add_error('password2', 'Las contraseñas no coinciden.')
+        return cleaned
+
+
+class EgresadoActivacionApellidoForm(forms.Form):
+    apellido_paterno = forms.CharField(
+        label='Apellido paterno',
+        max_length=120,
+        widget=forms.TextInput(
+            attrs={
+                'class': _AUTH_INPUT,
+                'autocomplete': 'off',
+                'autofocus': True,
+                'placeholder': 'Como figura en su registro',
+            }
+        ),
+    )
+
+
+class EgresadoActivacionPasswordForm(_EgresadoPasswordMixin, forms.Form):
+    password1 = forms.CharField(
+        label='Contraseña',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _AUTH_INPUT,
+                'autocomplete': 'new-password',
+                'autofocus': True,
+                'placeholder': f'Mínimo {_PASSWORD_MIN_LENGTH} caracteres',
+            }
+        ),
+    )
+    password2 = forms.CharField(
+        label='Confirmar contraseña',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _AUTH_INPUT,
+                'autocomplete': 'new-password',
+            }
+        ),
+    )
+
+
+class EgresadoActivacionForm(EgresadoActivacionApellidoForm, EgresadoActivacionPasswordForm):
+    """Formulario combinado (legado); el flujo actual usa dos pasos separados."""
+
+
+class EgresadoIngresoPasswordForm(forms.Form):
+    password = forms.CharField(
+        label='Contraseña',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _AUTH_INPUT,
+                'autocomplete': 'current-password',
+                'autofocus': True,
+            }
+        ),
+    )
+
+
+class GestorEgresadoResetPasswordForm(_EgresadoPasswordMixin, forms.Form):
+    password1 = forms.CharField(
+        label='Nueva contraseña',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+                'placeholder': f'Mínimo {_PASSWORD_MIN_LENGTH} caracteres',
+            }
+        ),
+    )
+    password2 = forms.CharField(
+        label='Confirmar contraseña',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+            }
+        ),
+    )
 
 
 class GestorAuthenticationForm(AuthenticationForm):
@@ -43,21 +155,6 @@ class EgresadoDNForm(forms.Form):
                 'autofocus': True,
                 'inputmode': 'numeric',
                 'placeholder': 'Ej. 12345678',
-            }
-        ),
-    )
-
-
-class EgresadoApellidoForm(forms.Form):
-    apellido_paterno = forms.CharField(
-        label='Apellido paterno',
-        max_length=120,
-        widget=forms.TextInput(
-            attrs={
-                'class': _AUTH_INPUT,
-                'autocomplete': 'off',
-                'autofocus': True,
-                'placeholder': 'Como figura en su registro',
             }
         ),
     )
@@ -120,17 +217,126 @@ class EgresadoPerfilForm(forms.ModelForm):
 
 
 class EncuestaForm(forms.ModelForm):
+    carreras_pregrado = forms.MultipleChoiceField(
+        label='Carreras de pregrado',
+        required=False,
+        choices=[],
+        widget=forms.SelectMultiple(
+            attrs={
+                'class': f'{_FORM_SELECT} encuesta-multiselect',
+                'id': 'id_carreras_pregrado',
+                'size': 10,
+            }
+        ),
+    )
+    tipo_posgrado = forms.ChoiceField(
+        label='Tipo de posgrado',
+        required=False,
+        choices=TIPO_POSGRADO_CHOICES,
+        widget=forms.RadioSelect(attrs={'class': 'encuesta-tipo-posgrado-radio'}),
+    )
+    programas_posgrado = forms.MultipleChoiceField(
+        label='Programas de posgrado',
+        required=False,
+        choices=[],
+        widget=forms.SelectMultiple(
+            attrs={
+                'class': f'{_FORM_SELECT} encuesta-multiselect',
+                'id': 'id_programas_posgrado',
+                'size': 8,
+            }
+        ),
+    )
+
     class Meta:
         model = Encuesta
-        fields = ['titulo', 'descripcion', 'nivel']
+        fields = ['titulo', 'descripcion', 'nivel', 'permite_edicion_egresado']
         widgets = {
             'titulo': forms.TextInput(attrs={'class': _FORM_INPUT}),
             'descripcion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 4}),
             'nivel': forms.RadioSelect(attrs={'class': 'encuesta-nivel-radio'}),
+            'permite_edicion_egresado': forms.CheckboxInput(attrs={'class': 'encuesta-checkbox'}),
         }
         labels = {
             'nivel': '¿Para quién es la encuesta?',
+            'permite_edicion_egresado': 'Permitir que el egresado edite sus respuestas',
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['carreras_pregrado'].choices = choices_carreras_pregrado()
+
+        tipo = None
+        if self.is_bound:
+            tipo = self.data.get('tipo_posgrado')
+        elif self.instance.pk:
+            tipo = self.instance.tipo_posgrado
+        if tipo:
+            self.fields['programas_posgrado'].choices = choices_programas_por_tipo(tipo)
+        else:
+            self.fields['programas_posgrado'].choices = choices_programas_por_tipo(
+                Encuesta.TIPO_POSGRADO_MAESTRIA
+            )
+
+        if self.instance.pk:
+            self.fields['carreras_pregrado'].initial = self.instance.carreras_pregrado or []
+            self.fields['tipo_posgrado'].initial = self.instance.tipo_posgrado or ''
+            self.fields['programas_posgrado'].initial = self.instance.programas_posgrado or []
+
+    def clean(self):
+        cleaned = super().clean()
+        nivel = cleaned.get('nivel')
+
+        if nivel == Encuesta.NIVEL_PREGRADO:
+            carreras_raw = cleaned.get('carreras_pregrado') or []
+            carreras = []
+            for valor in carreras_raw:
+                nombre = resolver_nombre_escuela(valor) or valor
+                if not escuela_es_valida(nombre):
+                    self.add_error('carreras_pregrado', f'Carrera no válida: {valor}')
+                    continue
+                carreras.append(nombre)
+            if not carreras:
+                self.add_error(
+                    'carreras_pregrado',
+                    'Seleccione al menos una carrera de pregrado.',
+                )
+            cleaned['carreras_pregrado'] = carreras
+            cleaned['tipo_posgrado'] = ''
+            cleaned['programas_posgrado'] = []
+
+        elif nivel == Encuesta.NIVEL_POSGRADO:
+            tipo = cleaned.get('tipo_posgrado')
+            if not tipo:
+                self.add_error('tipo_posgrado', 'Seleccione el tipo de posgrado.')
+            programas_raw = cleaned.get('programas_posgrado') or []
+            programas = []
+            for valor in programas_raw:
+                nombre = resolver_nombre_programa(tipo, valor) or valor
+                if not programa_es_valido(tipo, nombre):
+                    self.add_error('programas_posgrado', f'Programa no válido: {valor}')
+                    continue
+                programas.append(nombre)
+            if not programas:
+                self.add_error(
+                    'programas_posgrado',
+                    'Seleccione al menos un programa de posgrado.',
+                )
+            cleaned['tipo_posgrado'] = tipo or ''
+            cleaned['programas_posgrado'] = programas
+            cleaned['carreras_pregrado'] = []
+
+        return cleaned
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        if self.cleaned_data:
+            instance.carreras_pregrado = self.cleaned_data.get('carreras_pregrado', [])
+            instance.tipo_posgrado = self.cleaned_data.get('tipo_posgrado', '')
+            instance.programas_posgrado = self.cleaned_data.get('programas_posgrado', [])
+        if commit:
+            instance.save()
+        return instance
 
 
 class PreguntaForm(forms.ModelForm):
@@ -324,13 +530,28 @@ class EncuestaPublicarForm(forms.Form):
         required=False,
         widget=forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_escuela_publicar'}),
     )
+    permite_edicion_egresado = forms.BooleanField(
+        label='Permitir que el egresado edite sus respuestas después de enviar',
+        required=False,
+        initial=False,
+        widget=forms.CheckboxInput(attrs={'class': 'encuesta-checkbox'}),
+    )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, encuesta=None, *args, **kwargs):
+        self.encuesta = encuesta
         super().__init__(*args, **kwargs)
         self.fields['escuela'].choices = choices_escuelas_formulario()
+        if encuesta and encuesta.nivel == Encuesta.NIVEL_POSGRADO:
+            self.fields['alcance'].initial = self.ALCANCE_TODOS
+        if encuesta:
+            self.fields['permite_edicion_egresado'].initial = encuesta.permite_edicion_egresado
 
     def clean(self):
         cleaned = super().clean()
+        if self.encuesta and self.encuesta.nivel == Encuesta.NIVEL_POSGRADO:
+            cleaned['alcance'] = self.ALCANCE_TODOS
+            cleaned['escuela'] = ''
+            return cleaned
         alcance = cleaned.get('alcance')
         escuela = (cleaned.get('escuela') or '').strip()
         if alcance == self.ALCANCE_ESCUELA and not escuela:
@@ -424,3 +645,145 @@ def validar_filas_matriz_formset(formset, tipo_pregunta: str) -> None:
         raise forms.ValidationError(
             'Debe definir al menos 1 fila (ítem a calificar) con texto.'
         )
+
+
+class ConfiguracionLoginEgresadoForm(forms.Form):
+    situaciones_alumno_permitidas = forms.MultipleChoiceField(
+        label='Situaciones de alumno permitidas (Id_Sit_Alum)',
+        required=True,
+        choices=[],
+        widget=forms.CheckboxSelectMultiple(attrs={'class': 'encuesta-reglas-checklist'}),
+        help_text='Solo egresados con estas situaciones en SQL Server podrán ingresar si no están registrados localmente.',
+    )
+    situaciones_manuales = forms.CharField(
+        label='Situaciones manuales (si SQL Server no está disponible)',
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'placeholder': 'Ej: 2, 3, 4, 13, 14',
+            }
+        ),
+        help_text='Separadas por coma. Se usan solo si no hay catálogo desde SQL Server.',
+    )
+
+    def __init__(self, *args, situaciones_catalogo=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        catalogo = situaciones_catalogo or []
+        if catalogo:
+            self.fields['situaciones_alumno_permitidas'].choices = catalogo
+        else:
+            del self.fields['situaciones_alumno_permitidas']
+
+    def clean(self):
+        cleaned = super().clean()
+        if 'situaciones_alumno_permitidas' in self.fields:
+            seleccion = cleaned.get('situaciones_alumno_permitidas') or []
+            if not seleccion:
+                self.add_error(
+                    'situaciones_alumno_permitidas',
+                    'Seleccione al menos una situación de alumno.',
+                )
+            else:
+                cleaned['situaciones_alumno_permitidas'] = [int(v) for v in seleccion]
+            return cleaned
+
+        manual = (cleaned.get('situaciones_manuales') or '').strip()
+        if not manual:
+            self.add_error(
+                'situaciones_manuales',
+                'Indique al menos un Id_Sit_Alum.',
+            )
+            return cleaned
+        valores = []
+        for parte in manual.split(','):
+            texto = parte.strip()
+            if not texto:
+                continue
+            try:
+                valores.append(int(texto))
+            except ValueError:
+                self.add_error('situaciones_manuales', f'Valor no válido: {texto}')
+                return cleaned
+        if not valores:
+            self.add_error('situaciones_manuales', 'Indique al menos un Id_Sit_Alum.')
+        else:
+            cleaned['situaciones_alumno_permitidas'] = valores
+        return cleaned
+
+
+class PublicacionBolsaLaboralForm(forms.ModelForm):
+    class Meta:
+        model = PublicacionBolsaLaboral
+        fields = ['titulo', 'imagen', 'descripcion', 'enlace_contacto']
+        widgets = {
+            'titulo': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'imagen': forms.ClearableFileInput(attrs={'class': _FORM_INPUT}),
+            'descripcion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 6}),
+            'enlace_contacto': forms.URLInput(
+                attrs={'class': _FORM_INPUT, 'placeholder': 'https://...'},
+            ),
+        }
+
+
+class ReenvioEncuestaCriteriosForm(forms.Form):
+    escuela = forms.ChoiceField(
+        label='Escuela',
+        required=False,
+        choices=[],
+        widget=forms.Select(attrs={'class': _FORM_SELECT}),
+    )
+    carreras_pregrado = forms.MultipleChoiceField(
+        label='Carreras de pregrado',
+        required=False,
+        choices=[],
+        widget=forms.SelectMultiple(
+            attrs={
+                'class': f'{_FORM_SELECT} encuesta-multiselect',
+                'id': 'id_carreras_pregrado_reenvio',
+                'size': 8,
+            }
+        ),
+    )
+    tipo_posgrado = forms.ChoiceField(
+        label='Tipo de posgrado',
+        required=False,
+        choices=[('', '—')] + list(TIPO_POSGRADO_CHOICES),
+        widget=forms.Select(attrs={'class': _FORM_SELECT}),
+    )
+    programas_posgrado = forms.MultipleChoiceField(
+        label='Programas de posgrado',
+        required=False,
+        choices=[],
+        widget=forms.SelectMultiple(
+            attrs={
+                'class': f'{_FORM_SELECT} encuesta-multiselect',
+                'id': 'id_programas_posgrado_reenvio',
+                'size': 8,
+            }
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        escuelas = choices_escuelas_formulario()
+        self.fields['escuela'].choices = [('', 'Todas')] + escuelas
+        self.fields['carreras_pregrado'].choices = choices_carreras_pregrado()
+        tipo = self.data.get('tipo_posgrado') or self.initial.get('tipo_posgrado') or ''
+        self.fields['programas_posgrado'].choices = choices_programas_por_tipo(tipo)
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        escuela = cleaned.get('escuela') or ''
+        carreras = cleaned.get('carreras_pregrado') or []
+        tipo_posgrado = cleaned.get('tipo_posgrado') or ''
+        programas = cleaned.get('programas_posgrado') or []
+        if not escuela and not carreras and not tipo_posgrado and not programas:
+            raise forms.ValidationError(
+                'Seleccione al menos un criterio para aplicar el reenvío.'
+            )
+        if tipo_posgrado:
+            for programa in programas:
+                if not programa_es_valido(tipo_posgrado, programa):
+                    self.add_error('programas_posgrado', f'Programa no válido: {programa}')
+        return cleaned

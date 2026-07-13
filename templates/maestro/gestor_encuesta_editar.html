@@ -27,33 +27,34 @@
         </div>
     </div>
 
-    <form method="post" class="egresado-form" novalidate>
+    <form method="post" class="egresado-form encuesta-datos-form" novalidate>
         {% csrf_token %}
         <div class="egresado-form__grid">
-            {% for field in form %}
-            <div class="egresado-form__field{% if field.name == 'descripcion' or field.name == 'nivel' %} egresado-form__field--wide{% endif %}{% if field.name == 'nivel' %} encuesta-nivel-field{% endif %}">
-                <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {% if field.name == 'nivel' %}
-                <div class="encuesta-nivel-options">
-                    {% for radio in field %}
-                    <label class="encuesta-nivel-option">
-                        {{ radio.tag }}
-                        <span>{{ radio.choice_label }}</span>
-                    </label>
-                    {% endfor %}
-                </div>
-                {% else %}
-                {{ field }}
-                {% endif %}
-                {% if field.errors %}<div class="egresado-form__error">{{ field.errors.0 }}</div>{% endif %}
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
+                {{ form.titulo }}
+                {% if form.titulo.errors %}<div class="egresado-form__error">{{ form.titulo.errors.0 }}</div>{% endif %}
             </div>
-            {% endfor %}
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="egresado-form__label" for="{{ form.descripcion.id_for_label }}">{{ form.descripcion.label }}</label>
+                {{ form.descripcion }}
+                {% if form.descripcion.errors %}<div class="egresado-form__error">{{ form.descripcion.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="encuesta-preview-check">
+                    {{ form.permite_edicion_egresado }}
+                    {{ form.permite_edicion_egresado.label }}
+                </label>
+                {% if form.permite_edicion_egresado.errors %}<div class="egresado-form__error">{{ form.permite_edicion_egresado.errors.0 }}</div>{% endif %}
+            </div>
+            {% include "maestro/partials/encuesta_audiencia_fields.html" %}
         </div>
         <div class="egresado-form__actions">
             <button type="submit" class="egresado-btn egresado-btn--primary">Guardar datos</button>
         </div>
     </form>
 </section>
+<script src="{% static 'maestro/js/encuesta-audiencia.js' %}"></script>
 
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">

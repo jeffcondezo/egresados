@@ -1,0 +1,106 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Escuelas y programas{% endblock %}
+{% block dashboard_heading %}Escuelas y programas académicos{% endblock %}
+{% block dashboard_subtitle %}Sincronice el catálogo de escuelas y programas desde dbo.Escuela en SQL Server hacia MySQL.{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_panel' %}">Inicio</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Escuelas y programas</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Sincronización desde SQL Server</h3>
+            <p class="egresado-card__text">
+                Los programas se extraen de <code>dbo.Escuela</code> con los filtros:
+                <code>Id_Sede='1'</code>, <code>flg_Activo='1'</code> y
+                <code>Id_Niv_Acad</code> en 1 (pregrado), 3 (posgrado) o 5 (segunda especialidad).
+            </p>
+            {% if estado.actualizado_en %}
+            <p class="egresado-card__text">
+                Última sincronización:
+                {{ estado.actualizado_en|date:"d/m/Y H:i" }}
+                {% if estado.actualizado_por %}
+                por {{ estado.actualizado_por.get_username }}
+                {% endif %}
+                ({{ estado.total_programas }} activos).
+            </p>
+            {% else %}
+            <p class="egresado-card__text">Aún no se ha realizado ninguna sincronización.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="gestor-filter-bar gestor-filter-bar--stats">
+        <p class="egresado-card__text">
+            Pregrado: <strong>{{ conteos.pregrado }}</strong> ·
+            Maestría: <strong>{{ conteos.maestria }}</strong> ·
+            Doctorado: <strong>{{ conteos.doctorado }}</strong> ·
+            Segundas especialidades: <strong>{{ conteos.segundas_especialidades }}</strong> ·
+            Inactivos: <strong>{{ conteos.inactivos }}</strong>
+        </p>
+    </div>
+
+    <form method="post" class="egresado-form">
+        {% csrf_token %}
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">
+                Sincronizar desde SQL Server
+            </button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_panel' %}">Volver</a>
+        </div>
+    </form>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Catálogo en MySQL</h3>
+            <p class="egresado-card__text">
+                {{ programas|length }} registro{{ programas|length|pluralize }} en total
+                (activos e inactivos). Los selects del sistema usan solo los activos.
+            </p>
+        </div>
+    </div>
+
+    {% if programas %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Nivel</th>
+                    <th>Tipo posgrado</th>
+                    <th>Códigos</th>
+                    <th>Nombre</th>
+                    <th>Facultad</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for programa in programas %}
+                <tr{% if not programa.activo %} class="egresado-table__row--muted"{% endif %}>
+                    <td>{{ programa.get_nivel_display }}</td>
+                    <td>
+                        {% if programa.tipo_posgrado %}
+                        {{ programa.get_tipo_posgrado_display }}
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td>{{ programa.cod_fac }}-{{ programa.cod_eap }}</td>
+                    <td>{{ programa.nombre }}</td>
+                    <td>{{ programa.facultad|default:"—" }}</td>
+                    <td>{% if programa.activo %}Activo{% else %}Inactivo{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="egresado-card__text">No hay programas en MySQL. Ejecute la sincronización para cargar el catálogo.</p>
+    {% endif %}
+</section>
+{% endblock %}

@@ -15,6 +15,7 @@ from .models import (
     RespuestaEncuesta,
     RespuestaMatriz,
     RespuestaPregunta,
+    RespuestaPreguntaCurso,
     RespuestaPreguntaOpcion,
 )
 
@@ -106,6 +107,28 @@ def resultados_por_pregunta(
             }
         )
 
+    conteo_cursos = (
+        RespuestaPreguntaCurso.objects.filter(
+            respuesta_pregunta__respuesta_encuesta__in=respuestas
+        )
+        .values(
+            'respuesta_pregunta__pregunta_id',
+            'clave',
+            'etiqueta',
+        )
+        .annotate(count=Count('pk'))
+    )
+    cursos_map: Dict[int, List[dict]] = {}
+    for row in conteo_cursos:
+        pid = int(row['respuesta_pregunta__pregunta_id'])
+        cursos_map.setdefault(pid, []).append(
+            {
+                'clave': row['clave'],
+                'texto': row['etiqueta'],
+                'count': int(row['count']),
+            }
+        )
+
     # Texto / entero / decimal
     rp_qs = (
         RespuestaPregunta.objects.filter(respuesta_encuesta__in=respuestas)
@@ -186,6 +209,12 @@ def resultados_por_pregunta(
             for r in filas:
                 r['pct'] = _pct(r['count'], total_respuestas)
             item['opciones'] = filas
+        elif pregunta.tipo == Pregunta.TIPO_SELECCION_MULTIPLE_CURSOS:
+            filas = cursos_map.get(pregunta.pk, [])
+            filas.sort(key=lambda r: (-r['count'], r['texto']))
+            for r in filas:
+                r['pct'] = _pct(r['count'], total_respuestas)
+            item['opciones'] = filas
         elif pregunta.tipo == Pregunta.TIPO_MATRIZ_SELECCION:
             filas = list(matriz_map.get(pregunta.pk, {}).values())
             filas.sort(key=lambda f: f['fila_id'])
@@ -253,6 +282,21 @@ def export_rows_por_respuesta(
         )
         multiple_map.setdefault(key, []).append(row['opcion__texto'])
 
+    rp_cursos = RespuestaPreguntaCurso.objects.filter(
+        respuesta_pregunta__respuesta_encuesta__in=respuestas
+    ).values(
+        'respuesta_pregunta__respuesta_encuesta_id',
+        'respuesta_pregunta__pregunta_id',
+        'etiqueta',
+    )
+    cursos_map: Dict[tuple, List[str]] = {}
+    for row in rp_cursos:
+        key = (
+            int(row['respuesta_pregunta__respuesta_encuesta_id']),
+            int(row['respuesta_pregunta__pregunta_id']),
+        )
+        cursos_map.setdefault(key, []).append(row['etiqueta'])
+
     rm_qs = (
         RespuestaMatriz.objects.filter(respuesta_encuesta__in=respuestas)
         .select_related('fila', 'opcion')
@@ -286,6 +330,8 @@ def export_rows_por_respuesta(
             key = (re.pk, p.pk)
             if p.tipo == Pregunta.TIPO_SELECCION_MULTIPLE:
                 base[f'p_{p.pk}'] = '; '.join(sorted(multiple_map.get(key, [])))
+            elif p.tipo == Pregunta.TIPO_SELECCION_MULTIPLE_CURSOS:
+                base[f'p_{p.pk}'] = '; '.join(sorted(cursos_map.get(key, [])))
             elif p.tipo == Pregunta.TIPO_MATRIZ_SELECCION:
                 base[f'p_{p.pk}'] = '; '.join(sorted(matriz_map.get(key, [])))
             else:

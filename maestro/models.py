@@ -1,3 +1,4 @@
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -8,13 +9,136 @@ from .utils import normalizar_escuela, normalize_apellido, normalize_dni
 class Gestor(AbstractUser):
     """Usuario interno: acceso con nombre de usuario y contraseña (auth Django)."""
 
+    es_administrador = models.BooleanField(
+        'Es administrador',
+        default=False,
+        help_text='Puede acceder a la configuración del sistema.',
+    )
+
     class Meta:
         verbose_name = 'Gestor'
         verbose_name_plural = 'Gestores'
 
 
+class ConfiguracionLoginEgresado(models.Model):
+    SITUACIONES_DEFAULT = [2, 3, 4, 13, 14]
+
+    situaciones_alumno_permitidas = models.JSONField(
+        'Situaciones de alumno permitidas',
+        default=list,
+        help_text='Valores de Id_Sit_Alum aceptados para el login de egresados.',
+    )
+    actualizado_en = models.DateTimeField('Actualizado en', auto_now=True)
+    actualizado_por = models.ForeignKey(
+        Gestor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='configs_login_egresado',
+        verbose_name='Actualizado por',
+    )
+
+    class Meta:
+        verbose_name = 'Configuración de login de egresados'
+        verbose_name_plural = 'Configuración de login de egresados'
+
+    def __str__(self) -> str:
+        return 'Configuración de login de egresados'
+
+    @classmethod
+    def get_solo(cls) -> 'ConfiguracionLoginEgresado':
+        obj, _ = cls.objects.get_or_create(
+            pk=1,
+            defaults={'situaciones_alumno_permitidas': cls.SITUACIONES_DEFAULT},
+        )
+        if not obj.situaciones_alumno_permitidas:
+            obj.situaciones_alumno_permitidas = cls.SITUACIONES_DEFAULT
+            obj.save(update_fields=['situaciones_alumno_permitidas'])
+        return obj
+
+    def situaciones_como_texto(self) -> list[str]:
+        return [str(int(v)) for v in (self.situaciones_alumno_permitidas or [])]
+
+
+class ProgramaAcademico(models.Model):
+    """Programa académico sincronizado desde dbo.Escuela (SQL Server)."""
+
+    NIVEL_PREGRADO = 'pregrado'
+    NIVEL_POSGRADO = 'posgrado'
+    NIVEL_CHOICES = [
+        (NIVEL_PREGRADO, 'Pregrado'),
+        (NIVEL_POSGRADO, 'Posgrado'),
+    ]
+    TIPO_MAESTRIA = 'maestria'
+    TIPO_DOCTORADO = 'doctorado'
+    TIPO_SEGUNDAS_ESPECIALIDADES = 'segundas_especialidades'
+    TIPO_POSGRADO_CHOICES = [
+        (TIPO_MAESTRIA, 'Maestría'),
+        (TIPO_DOCTORADO, 'Doctorado'),
+        (TIPO_SEGUNDAS_ESPECIALIDADES, 'Segundas especialidades'),
+    ]
+
+    nivel = models.CharField('Nivel', max_length=20, choices=NIVEL_CHOICES)
+    tipo_posgrado = models.CharField(
+        'Tipo de posgrado',
+        max_length=30,
+        blank=True,
+        choices=TIPO_POSGRADO_CHOICES,
+    )
+    cod_fac = models.CharField('Código facultad', max_length=10)
+    cod_eap = models.CharField('Código EAP', max_length=10)
+    nombre = models.CharField('Nombre', max_length=180)
+    facultad = models.CharField('Facultad', max_length=180, blank=True)
+    id_niv_acad = models.CharField('Id. nivel académico', max_length=5)
+    activo = models.BooleanField('Activo', default=True)
+    orden = models.PositiveIntegerField('Orden', default=0)
+    creado_en = models.DateTimeField('Creado en', auto_now_add=True)
+    actualizado_en = models.DateTimeField('Actualizado en', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Programa académico'
+        verbose_name_plural = 'Programas académicos'
+        ordering = ['nivel', 'tipo_posgrado', 'orden', 'nombre']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['cod_fac', 'cod_eap'],
+                name='uniq_programa_academico_cod_fac_cod_eap',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.nombre
+
+
+class SincronizacionEscuelas(models.Model):
+    """Estado de la última sincronización de programas académicos desde SQL Server."""
+
+    actualizado_en = models.DateTimeField('Última sincronización', blank=True, null=True)
+    actualizado_por = models.ForeignKey(
+        Gestor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sincronizaciones_escuelas',
+        verbose_name='Sincronizado por',
+    )
+    total_programas = models.PositiveIntegerField('Total programas', default=0)
+
+    class Meta:
+        verbose_name = 'Sincronización de escuelas'
+        verbose_name_plural = 'Sincronización de escuelas'
+
+    def __str__(self) -> str:
+        return 'Sincronización de escuelas'
+
+    @classmethod
+    def get_solo(cls) -> 'SincronizacionEscuelas':
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
 class Egresado(models.Model):
-    """Persona egresada: ingreso con DNI y apellido paterno (sin contraseña Django)."""
+    """Persona egresada: ingreso con DNI y contraseña (activación inicial con apellido paterno)."""
 
     SEXO_CHOICES = [
         ('M', 'Masculino'),
@@ -23,6 +147,7 @@ class Egresado(models.Model):
     ]
 
     dni = models.CharField('DNI', max_length=20, unique=True, db_index=True)
+    password = models.CharField('Contraseña', max_length=128, blank=True)
     apellido_paterno = models.CharField('Apellido paterno', max_length=120)
     apellido_materno = models.CharField('Apellido materno', max_length=120, blank=True)
     nombres = models.CharField('Nombres', max_length=180, blank=True)
@@ -31,14 +156,39 @@ class Egresado(models.Model):
     celular = models.CharField('Celular', max_length=20, blank=True)
     sexo = models.CharField('Sexo', max_length=1, choices=SEXO_CHOICES, blank=True)
     codigo = models.CharField('Código', max_length=30, blank=True)
+    id_sit_alum = models.CharField('Id. situación académica', max_length=10, blank=True)
+    situacion_academica = models.CharField('Situación académica', max_length=120, blank=True)
+    tiempo_estudio = models.CharField('Tiempo de estudio', max_length=80, blank=True)
     anio_ingreso = models.PositiveSmallIntegerField('Año de ingreso', blank=True, null=True)
     anio_egreso = models.PositiveSmallIntegerField('Año de egreso', blank=True, null=True)
     facultad = models.CharField('Facultad', max_length=180, blank=True)
     escuela = models.CharField('Escuela', max_length=180, blank=True)
+    NIVEL_ACADEMICO_PREGRADO = 'pregrado'
+    NIVEL_ACADEMICO_POSGRADO = 'posgrado'
+    NIVEL_ACADEMICO_CHOICES = [
+        (NIVEL_ACADEMICO_PREGRADO, 'Pregrado'),
+        (NIVEL_ACADEMICO_POSGRADO, 'Posgrado'),
+    ]
+    nivel_academico = models.CharField(
+        'Nivel académico',
+        max_length=20,
+        choices=NIVEL_ACADEMICO_CHOICES,
+        default=NIVEL_ACADEMICO_PREGRADO,
+    )
+    tipo_posgrado = models.CharField('Tipo de posgrado', max_length=30, blank=True)
+    programa_posgrado = models.CharField('Programa de posgrado', max_length=180, blank=True)
     departamento_nacimiento = models.CharField('Departamento de nacimiento', max_length=120, blank=True)
     provincia_nacimiento = models.CharField('Provincia de nacimiento', max_length=120, blank=True)
     distrito_nacimiento = models.CharField('Distrito de nacimiento', max_length=120, blank=True)
     direccion = models.TextField('Dirección', blank=True)
+    constancia_token = models.UUIDField(
+        'Token de constancia',
+        unique=True,
+        editable=False,
+        null=True,
+        blank=True,
+    )
+    datos_actualizados_en = models.DateTimeField('Datos actualizados en', null=True, blank=True)
 
     class Meta:
         verbose_name = 'Egresado'
@@ -68,6 +218,19 @@ class Egresado(models.Model):
     def coincide_apellido_paterno(self, raw_apellido: str) -> bool:
         return normalize_apellido(self.apellido_paterno) == normalize_apellido(raw_apellido)
 
+    @property
+    def tiene_password_configurada(self) -> bool:
+        return bool(self.password)
+
+    def set_password(self, raw_password: str) -> None:
+        self.password = make_password(raw_password)
+        self.save(update_fields=['password'])
+
+    def check_password(self, raw_password: str) -> bool:
+        if not self.password:
+            return False
+        return check_password(raw_password, self.password)
+
 
 class Encuesta(models.Model):
     ESTADO_BORRADOR = 'borrador'
@@ -84,12 +247,13 @@ class Encuesta(models.Model):
     ]
     NIVEL_PREGRADO = 'pregrado'
     NIVEL_POSGRADO = 'posgrado'
-    NIVEL_SEGUNDA_ESPECIALIDAD = 'segunda_especialidad'
     NIVEL_CHOICES = [
         (NIVEL_PREGRADO, 'Pregrado'),
         (NIVEL_POSGRADO, 'Posgrado'),
-        (NIVEL_SEGUNDA_ESPECIALIDAD, 'Segunda especialidad'),
     ]
+    TIPO_POSGRADO_MAESTRIA = 'maestria'
+    TIPO_POSGRADO_DOCTORADO = 'doctorado'
+    TIPO_POSGRADO_SEGUNDAS_ESPECIALIDADES = 'segundas_especialidades'
 
     titulo = models.CharField('Título', max_length=200)
     descripcion = models.TextField('Descripción', blank=True)
@@ -98,6 +262,17 @@ class Encuesta(models.Model):
         max_length=30,
         choices=NIVEL_CHOICES,
         default=NIVEL_PREGRADO,
+    )
+    tipo_posgrado = models.CharField('Tipo de posgrado', max_length=30, blank=True)
+    carreras_pregrado = models.JSONField(
+        'Carreras de pregrado',
+        default=list,
+        blank=True,
+    )
+    programas_posgrado = models.JSONField(
+        'Programas de posgrado',
+        default=list,
+        blank=True,
     )
     estado = models.CharField(
         'Estado',
@@ -112,6 +287,11 @@ class Encuesta(models.Model):
         default=ALCANCE_TODOS,
     )
     escuela = models.CharField('Escuela', max_length=180, blank=True)
+    permite_edicion_egresado = models.BooleanField(
+        'Permite edición por egresado',
+        default=False,
+        help_text='Si está activo, el egresado puede modificar sus respuestas mientras la encuesta esté publicada.',
+    )
     creado_por = models.ForeignKey(
         Gestor,
         on_delete=models.SET_NULL,
@@ -150,9 +330,32 @@ class Encuesta(models.Model):
                 return False
         return True
 
-    def visible_para_egresado(self, egresado: 'Egresado') -> bool:
-        if self.estado != self.ESTADO_PUBLICADA:
-            return False
+    def _cumple_audiencia_encuesta(self, egresado: 'Egresado') -> bool:
+        if self.nivel == self.NIVEL_PREGRADO:
+            carreras = self.carreras_pregrado or []
+            if not carreras:
+                return True
+            if egresado.nivel_academico != Egresado.NIVEL_ACADEMICO_PREGRADO:
+                return False
+            escuela_egresado = normalizar_escuela(egresado.escuela)
+            carreras_norm = {normalizar_escuela(c) for c in carreras}
+            return bool(escuela_egresado) and escuela_egresado in carreras_norm
+
+        if self.nivel == self.NIVEL_POSGRADO:
+            programas = self.programas_posgrado or []
+            if not programas and not self.tipo_posgrado:
+                return True
+            if egresado.nivel_academico != Egresado.NIVEL_ACADEMICO_POSGRADO:
+                return False
+            if self.tipo_posgrado and egresado.tipo_posgrado != self.tipo_posgrado:
+                return False
+            if not programas:
+                return True
+            return egresado.programa_posgrado in programas
+
+        return True
+
+    def _cumple_alcance_publicacion(self, egresado: 'Egresado') -> bool:
         if self.alcance == self.ALCANCE_TODOS:
             return True
         if self.alcance != self.ALCANCE_ESCUELA:
@@ -161,16 +364,48 @@ class Encuesta(models.Model):
         escuela_egresado = normalizar_escuela(egresado.escuela)
         return bool(escuela_encuesta) and escuela_encuesta == escuela_egresado
 
+    def visible_para_egresado(self, egresado: 'Egresado') -> bool:
+        if self.estado != self.ESTADO_PUBLICADA:
+            return False
+        return self._cumple_audiencia_encuesta(egresado) and self._cumple_alcance_publicacion(
+            egresado
+        )
+
+    @property
+    def audiencia_display(self) -> str:
+        if self.nivel == self.NIVEL_PREGRADO:
+            carreras = self.carreras_pregrado or []
+            if not carreras:
+                return 'Pregrado: sin carreras definidas'
+            if len(carreras) == 1:
+                return f'Pregrado: {carreras[0]}'
+            return f'Pregrado: {len(carreras)} carreras'
+
+        from .posgrado_catalogo import TIPO_POSGRADO_CHOICES
+
+        tipo_labels = dict(TIPO_POSGRADO_CHOICES)
+        tipo_label = tipo_labels.get(self.tipo_posgrado, self.tipo_posgrado or '—')
+        programas = self.programas_posgrado or []
+        if not programas:
+            return f'Posgrado: {tipo_label}'
+        if len(programas) == 1:
+            return f'Posgrado: {tipo_label} — {programas[0]}'
+        return f'Posgrado: {tipo_label} — {len(programas)} programas'
+
     @property
     def alcance_display(self) -> str:
+        partes = [self.audiencia_display]
         if self.alcance == self.ALCANCE_ESCUELA and self.escuela:
-            return f'Escuela: {self.escuela}'
-        return 'Todos los egresados'
+            partes.append(f'Publicación: {self.escuela}')
+        elif self.alcance == self.ALCANCE_TODOS:
+            partes.append('Publicación: todos')
+        return ' · '.join(partes)
 
 
 class Pregunta(models.Model):
     TIPO_SELECCION_UNICA = 'seleccion_unica'
     TIPO_SELECCION_MULTIPLE = 'seleccion_multiple'
+    TIPO_SELECCION_MULTIPLE_CURSOS = 'seleccion_multiple_cursos'
     TIPO_TEXTO_LARGO = 'texto_largo'
     TIPO_TEXTO_CORTO = 'texto_corto'
     TIPO_ENTERO = 'entero'
@@ -179,6 +414,10 @@ class Pregunta(models.Model):
     TIPO_CHOICES = [
         (TIPO_SELECCION_UNICA, 'Selección única (lista desplegable)'),
         (TIPO_SELECCION_MULTIPLE, 'Selección múltiple'),
+        (
+            TIPO_SELECCION_MULTIPLE_CURSOS,
+            'Selección múltiple (cursos del alumno)',
+        ),
         (TIPO_MATRIZ_SELECCION, 'Matriz de selección (escala por fila)'),
         (TIPO_TEXTO_LARGO, 'Texto amplio'),
         (TIPO_TEXTO_CORTO, 'Texto limitado'),
@@ -399,6 +638,7 @@ class RespuestaEncuesta(models.Model):
         verbose_name='Egresado',
     )
     completada_en = models.DateTimeField('Completada en', auto_now_add=True)
+    actualizada_en = models.DateTimeField('Actualizada en', null=True, blank=True)
 
     class Meta:
         verbose_name = 'Respuesta de encuesta'
@@ -412,6 +652,140 @@ class RespuestaEncuesta(models.Model):
 
     def __str__(self) -> str:
         return f'{self.egresado} — {self.encuesta}'
+
+
+class PublicacionBolsaLaboral(models.Model):
+    ESTADO_BORRADOR = 'borrador'
+    ESTADO_PUBLICADA = 'publicada'
+    ESTADO_CHOICES = [
+        (ESTADO_BORRADOR, 'Borrador'),
+        (ESTADO_PUBLICADA, 'Publicada'),
+    ]
+
+    titulo = models.CharField('Título', max_length=200)
+    imagen = models.ImageField('Imagen', upload_to='bolsa_laboral/%Y/%m/')
+    descripcion = models.TextField('Descripción')
+    enlace_contacto = models.URLField('Enlace de contacto')
+    estado = models.CharField(
+        'Estado',
+        max_length=20,
+        choices=ESTADO_CHOICES,
+        default=ESTADO_BORRADOR,
+    )
+    creado_por = models.ForeignKey(
+        Gestor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='publicaciones_bolsa_laboral',
+        verbose_name='Creado por',
+    )
+    creado_en = models.DateTimeField('Creado en', auto_now_add=True)
+    actualizado_en = models.DateTimeField('Actualizado en', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Publicación de bolsa laboral'
+        verbose_name_plural = 'Publicaciones de bolsa laboral'
+        ordering = ['-actualizado_en']
+
+    def __str__(self) -> str:
+        return self.titulo
+
+
+class ObligacionReenvioEncuesta(models.Model):
+    ORIGEN_CRITERIO = 'criterio'
+    ORIGEN_MANUAL = 'manual'
+    ORIGEN_CHOICES = [
+        (ORIGEN_CRITERIO, 'Por criterios'),
+        (ORIGEN_MANUAL, 'Selección manual'),
+    ]
+
+    encuesta = models.ForeignKey(
+        Encuesta,
+        on_delete=models.CASCADE,
+        related_name='obligaciones_reenvio',
+        verbose_name='Encuesta',
+    )
+    egresado = models.ForeignKey(
+        Egresado,
+        on_delete=models.CASCADE,
+        related_name='obligaciones_reenvio',
+        verbose_name='Egresado',
+    )
+    origen = models.CharField('Origen', max_length=20, choices=ORIGEN_CHOICES)
+    solicitado_por = models.ForeignKey(
+        Gestor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='obligaciones_reenvio_solicitadas',
+        verbose_name='Solicitado por',
+    )
+    solicitada_en = models.DateTimeField('Solicitada en', auto_now_add=True)
+    cumplida_en = models.DateTimeField('Cumplida en', null=True, blank=True)
+    activa = models.BooleanField('Activa', default=True)
+
+    class Meta:
+        verbose_name = 'Obligación de reenvío de encuesta'
+        verbose_name_plural = 'Obligaciones de reenvío de encuesta'
+        ordering = ['-solicitada_en', '-pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['encuesta', 'egresado'],
+                condition=models.Q(activa=True, cumplida_en__isnull=True),
+                name='uniq_obligacion_reenvio_activa',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.egresado} — {self.encuesta}'
+
+
+class EventoAuditoriaEncuesta(models.Model):
+    TIPO_ENVIO_INICIAL = 'envio_inicial'
+    TIPO_EDICION = 'edicion'
+    TIPO_REENVIO = 'reenvio'
+    TIPO_CHOICES = [
+        (TIPO_ENVIO_INICIAL, 'Envío inicial'),
+        (TIPO_EDICION, 'Edición'),
+        (TIPO_REENVIO, 'Reenvío obligatorio'),
+    ]
+
+    tipo = models.CharField('Tipo', max_length=20, choices=TIPO_CHOICES)
+    respuesta_encuesta = models.ForeignKey(
+        RespuestaEncuesta,
+        on_delete=models.CASCADE,
+        related_name='eventos_auditoria',
+        verbose_name='Respuesta de encuesta',
+    )
+    encuesta = models.ForeignKey(
+        Encuesta,
+        on_delete=models.CASCADE,
+        related_name='eventos_auditoria',
+        verbose_name='Encuesta',
+    )
+    egresado = models.ForeignKey(
+        Egresado,
+        on_delete=models.CASCADE,
+        related_name='eventos_auditoria_encuesta',
+        verbose_name='Egresado',
+    )
+    registrado_en = models.DateTimeField('Registrado en', auto_now_add=True)
+    snapshot_antes = models.JSONField('Estado anterior', default=dict, blank=True)
+    snapshot_despues = models.JSONField('Estado posterior', default=dict, blank=True)
+    cambios = models.JSONField('Cambios', default=list, blank=True)
+
+    class Meta:
+        verbose_name = 'Evento de auditoría de encuesta'
+        verbose_name_plural = 'Eventos de auditoría de encuesta'
+        ordering = ['-registrado_en', '-pk']
+
+    def __str__(self) -> str:
+        return f'{self.get_tipo_display()} — {self.egresado} — {self.encuesta}'
+
+    @property
+    def total_cambios(self) -> int:
+        return len(self.cambios or [])
 
 
 class RespuestaPregunta(models.Model):
@@ -477,6 +851,30 @@ class RespuestaPreguntaOpcion(models.Model):
                 name='uniq_respuesta_pregunta_opcion',
             ),
         ]
+
+
+class RespuestaPreguntaCurso(models.Model):
+    respuesta_pregunta = models.ForeignKey(
+        RespuestaPregunta,
+        on_delete=models.CASCADE,
+        related_name='cursos_seleccionados',
+    )
+    clave = models.CharField('Clave del curso', max_length=64)
+    etiqueta = models.CharField('Curso', max_length=350)
+    es_ninguno = models.BooleanField('Es ninguno', default=False)
+
+    class Meta:
+        verbose_name = 'Curso seleccionado'
+        verbose_name_plural = 'Cursos seleccionados'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['respuesta_pregunta', 'clave'],
+                name='uniq_respuesta_pregunta_curso',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.etiqueta
 
 
 class RespuestaMatriz(models.Model):

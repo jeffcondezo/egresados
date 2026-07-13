@@ -31,6 +31,8 @@
     <h3 class="egresado-card__title">Alcance de publicación</h3>
     <form method="post" class="egresado-form encuesta-publicar-form" novalidate>
         {% csrf_token %}
+        <p class="egresado-card__text encuesta-audiencia-resumen">{{ encuesta.audiencia_display }}</p>
+
         <fieldset class="encuesta-alcance-fieldset">
             <legend class="egresado-form__label">{{ form.alcance.label }}</legend>
             {% for radio in form.alcance %}
@@ -42,16 +44,28 @@
             {% if form.alcance.errors %}<div class="egresado-form__error">{{ form.alcance.errors.0 }}</div>{% endif %}
         </fieldset>
 
+        {% if encuesta.nivel != 'posgrado' %}
         <div class="egresado-form__field encuesta-escuela-field" id="encuesta-escuela-field">
             <label class="egresado-form__label" for="{{ form.escuela.id_for_label }}">{{ form.escuela.label }}</label>
             {{ form.escuela }}
             {% if form.escuela.errors %}<div class="egresado-form__error">{{ form.escuela.errors.0 }}</div>{% endif %}
-            <p class="egresado-card__text">Solo egresados con esta escuela en su perfil verán la encuesta.</p>
+            <p class="egresado-card__text">Restricción adicional al publicar: solo egresados con esta escuela en su perfil.</p>
         </div>
+        {% else %}
+        <p class="egresado-card__text">Las encuestas de posgrado se publican para todos los egresados que coincidan con el programa seleccionado.</p>
+        {% endif %}
 
         {% if form.non_field_errors %}
         <div class="egresado-form__error">{{ form.non_field_errors.0 }}</div>
         {% endif %}
+
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="encuesta-preview-check">
+                {{ form.permite_edicion_egresado }}
+                {{ form.permite_edicion_egresado.label }}
+            </label>
+            {% if form.permite_edicion_egresado.errors %}<div class="egresado-form__error">{{ form.permite_edicion_egresado.errors.0 }}</div>{% endif %}
+        </div>
 
         <div class="egresado-form__actions">
             <button type="submit" class="egresado-btn egresado-btn--primary" onclick="return confirm('¿Publicar esta encuesta? No podrá editarla después.');">
@@ -69,11 +83,10 @@
     const escuelaField = document.getElementById('encuesta-escuela-field');
     const radios = form.querySelectorAll('input[name="alcance"]');
     function syncEscuela() {
+        if (!escuelaField) return;
         const seleccion = form.querySelector('input[name="alcance"]:checked');
         const esEscuela = seleccion && seleccion.value === 'escuela';
-        if (escuelaField) {
-            escuelaField.style.display = esEscuela ? '' : 'none';
-        }
+        escuelaField.style.display = esEscuela ? '' : 'none';
     }
     radios.forEach(function (r) { r.addEventListener('change', syncEscuela); });
     syncEscuela();

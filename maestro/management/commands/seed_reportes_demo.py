@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from maestro.escuelas_catalogo import ESCUELAS_CATALOGO
+from maestro.posgrado_catalogo import PROGRAMAS_POSGRADO, TIPO_DOCTORADO, TIPO_MAESTRIA
 from maestro.models import (
     Encuesta,
     Egresado,
@@ -58,27 +59,49 @@ class Command(BaseCommand):
             demo_encuestas.delete()
 
         escuelas = [nombre for _, nombre in ESCUELAS_CATALOGO]
+        tipos_posgrado = [TIPO_MAESTRIA, TIPO_DOCTORADO]
         self.stdout.write(self.style.NOTICE(f'Creando/asegurando {n_eg} egresados...'))
 
         usados = set(Egresado.objects.values_list('dni', flat=True))
         nuevos: List[Egresado] = []
         for _ in range(n_eg):
             dni = _rand_dni(rng, usados)
-            escuela = rng.choice(escuelas)
-            nuevos.append(
-                Egresado(
-                    dni=dni,
-                    apellido_paterno=rng.choice(['PEREZ', 'RAMIREZ', 'GARCIA', 'ROJAS', 'FLORES', 'DIAZ']),
-                    apellido_materno=rng.choice(['LOPEZ', 'SOTO', 'TORRES', 'VARGAS', 'MEDINA', 'CASTILLO']),
-                    nombres=rng.choice(['ANA', 'LUIS', 'MARIA', 'CARLOS', 'JOSE', 'ELENA'])
-                    + ' '
-                    + rng.choice(['A.', 'B.', 'C.', 'D.']),
-                    escuela=escuela,
-                    facultad=rng.choice(['SALUD', 'EDUCACIÓN', 'INGENIERÍA', 'DERECHO', 'ECONOMÍA']),
-                    anio_ingreso=rng.randint(2005, 2020),
-                    anio_egreso=rng.randint(2010, 2025),
+            es_posgrado = rng.random() < 0.12
+            if es_posgrado:
+                tipo_pg = rng.choice(tipos_posgrado)
+                _, programa = rng.choice(PROGRAMAS_POSGRADO[tipo_pg])
+                nuevos.append(
+                    Egresado(
+                        dni=dni,
+                        apellido_paterno=rng.choice(['PEREZ', 'RAMIREZ', 'GARCIA', 'ROJAS', 'FLORES', 'DIAZ']),
+                        apellido_materno=rng.choice(['LOPEZ', 'SOTO', 'TORRES', 'VARGAS', 'MEDINA', 'CASTILLO']),
+                        nombres=rng.choice(['ANA', 'LUIS', 'MARIA', 'CARLOS', 'JOSE', 'ELENA'])
+                        + ' '
+                        + rng.choice(['A.', 'B.', 'C.', 'D.']),
+                        nivel_academico=Egresado.NIVEL_ACADEMICO_POSGRADO,
+                        tipo_posgrado=tipo_pg,
+                        programa_posgrado=programa,
+                        facultad=rng.choice(['SALUD', 'EDUCACIÓN', 'INGENIERÍA', 'DERECHO', 'ECONOMÍA']),
+                        anio_ingreso=rng.randint(2005, 2020),
+                        anio_egreso=rng.randint(2010, 2025),
+                    )
                 )
-            )
+            else:
+                escuela = rng.choice(escuelas)
+                nuevos.append(
+                    Egresado(
+                        dni=dni,
+                        apellido_paterno=rng.choice(['PEREZ', 'RAMIREZ', 'GARCIA', 'ROJAS', 'FLORES', 'DIAZ']),
+                        apellido_materno=rng.choice(['LOPEZ', 'SOTO', 'TORRES', 'VARGAS', 'MEDINA', 'CASTILLO']),
+                        nombres=rng.choice(['ANA', 'LUIS', 'MARIA', 'CARLOS', 'JOSE', 'ELENA'])
+                        + ' '
+                        + rng.choice(['A.', 'B.', 'C.', 'D.']),
+                        escuela=escuela,
+                        facultad=rng.choice(['SALUD', 'EDUCACIÓN', 'INGENIERÍA', 'DERECHO', 'ECONOMÍA']),
+                        anio_ingreso=rng.randint(2005, 2020),
+                        anio_egreso=rng.randint(2010, 2025),
+                    )
+                )
         Egresado.objects.bulk_create(nuevos, ignore_conflicts=True)
 
         # Encuesta demo 1 (para todos)
@@ -89,11 +112,15 @@ class Command(BaseCommand):
                 'estado': Encuesta.ESTADO_PUBLICADA,
                 'alcance': Encuesta.ALCANCE_TODOS,
                 'nivel': Encuesta.NIVEL_PREGRADO,
+                'carreras_pregrado': escuelas,
             },
         )
         if encuesta1.estado != Encuesta.ESTADO_PUBLICADA:
             encuesta1.estado = Encuesta.ESTADO_PUBLICADA
             encuesta1.save(update_fields=['estado'])
+        if not encuesta1.carreras_pregrado:
+            encuesta1.carreras_pregrado = escuelas
+            encuesta1.save(update_fields=['carreras_pregrado'])
 
         # Limpiar preguntas demo si la encuesta ya existía sin reset
         if encuesta1.preguntas.count() == 0:

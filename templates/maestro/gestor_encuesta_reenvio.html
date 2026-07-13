@@ -1,0 +1,101 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Reenvío · {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_heading %}Reenvío obligatorio{% endblock %}
+{% block dashboard_subtitle %}Encuesta: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_lista' %}">Encuestas</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Reenvío</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<script src="{% static 'maestro/js/encuesta-audiencia.js' %}" defer></script>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Aplicar por criterios</h3>
+            <p class="egresado-card__text">Seleccione egresados que ya completaron la encuesta y deben volver a responderla.</p>
+        </div>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte_completados' encuesta.pk %}">Selección manual en completados</a>
+    </div>
+
+    <form method="post" class="egresado-form" novalidate>
+        {% csrf_token %}
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="egresado-form__label" for="{{ form.escuela.id_for_label }}">{{ form.escuela.label }}</label>
+            {{ form.escuela }}
+        </div>
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="egresado-form__label" for="{{ form.carreras_pregrado.id_for_label }}">{{ form.carreras_pregrado.label }}</label>
+            {{ form.carreras_pregrado }}
+            <p class="egresado-card__text encuesta-multiselect-hint">Mantenga Ctrl (o Cmd) para seleccionar varias carreras.</p>
+        </div>
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="egresado-form__label" for="{{ form.tipo_posgrado.id_for_label }}">{{ form.tipo_posgrado.label }}</label>
+            {{ form.tipo_posgrado }}
+        </div>
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="egresado-form__label" for="{{ form.programas_posgrado.id_for_label }}">{{ form.programas_posgrado.label }}</label>
+            {{ form.programas_posgrado }}
+        </div>
+        {% if form.non_field_errors %}
+        <div class="egresado-form__error">{{ form.non_field_errors.0 }}</div>
+        {% endif %}
+        {% if preview_count is not None %}
+        <p class="egresado-card__text"><strong>{{ preview_count }}</strong> egresado{{ preview_count|pluralize }} coinciden con los criterios.</p>
+        {% endif %}
+        <div class="egresado-form__actions">
+            <button type="submit" name="accion" value="preview" class="egresado-btn egresado-btn--ghost">Vista previa</button>
+            <button type="submit" name="accion" value="aplicar" class="egresado-btn egresado-btn--primary">Aplicar criterios</button>
+        </div>
+    </form>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <h3 class="egresado-card__title">Obligaciones activas ({{ obligaciones|length }})</h3>
+    </div>
+    {% if obligaciones %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>DNI</th>
+                    <th>Nombre</th>
+                    <th>Origen</th>
+                    <th>Solicitada</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for obligacion in obligaciones %}
+                <tr>
+                    <td>{{ obligacion.egresado.dni }}</td>
+                    <td>{{ obligacion.egresado.nombre_completo }}</td>
+                    <td>{{ obligacion.get_origen_display }}</td>
+                    <td>{{ obligacion.solicitada_en|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <form method="post" action="{% url 'maestro:gestor_encuesta_reenvio_cancelar' encuesta.pk obligacion.pk %}" class="egresado-inline-form">
+                            {% csrf_token %}
+                            <button type="submit" class="egresado-btn egresado-btn--ghost egresado-btn--sm">Cancelar</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="egresado-empty-state">
+        <p class="egresado-empty-state__text">No hay reenvíos obligatorios activos.</p>
+    </div>
+    {% endif %}
+</section>
+<script type="application/json" id="programas-posgrado-catalogo">{{ programas_posgrado_json|safe }}</script>
+{% endblock %}

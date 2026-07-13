@@ -2,14 +2,30 @@
 {% load static %}
 {% block dashboard_title %}Gestores · Reportes{% endblock %}
 {% block dashboard_heading %}Reportes{% endblock %}
-{% block dashboard_subtitle %}Revise resultados de encuestas y descargue reportes con filtros.{% endblock %}
+{% block dashboard_subtitle %}
+{% if reporte_tipo == 'completados' %}
+Elija una encuesta para ver alumnos que completaron.
+{% elif reporte_tipo == 'pendientes' %}
+Elija una encuesta para ver alumnos pendientes.
+{% else %}
+Elija una encuesta para ver resultados por pregunta.
+{% endif %}
+{% endblock %}
 {% block dashboard_content %}
 <link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
 
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">
         <div>
-            <h3 class="egresado-card__title">Encuestas publicadas</h3>
+            <h3 class="egresado-card__title">
+                {% if reporte_tipo == 'completados' %}
+                Encuestas · reporte de completados
+                {% elif reporte_tipo == 'pendientes' %}
+                Encuestas · reporte de pendientes
+                {% else %}
+                Encuestas · reporte por pregunta
+                {% endif %}
+            </h3>
             <p class="egresado-card__text">{{ encuestas|length }} encuesta{{ encuestas|length|pluralize }}.</p>
         </div>
         <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuestas_lista' %}">Ir a encuestas</a>
@@ -37,8 +53,13 @@
                     <td>{{ encuesta.num_preguntas }}</td>
                     <td>{{ encuesta.actualizado_en|date:"d/m/Y H:i" }}</td>
                     <td>
-                        <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Ver reporte</a>
-                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_reporte_excel' encuesta.pk %}">Excel</a>
+                        {% if reporte_tipo == 'completados' %}
+                        <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_reporte_completados' encuesta.pk %}">Abrir reporte</a>
+                        {% elif reporte_tipo == 'pendientes' %}
+                        <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_reporte_pendientes' encuesta.pk %}">Abrir reporte</a>
+                        {% else %}
+                        <a class="egresado-btn egresado-btn--primary egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Abrir reporte</a>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

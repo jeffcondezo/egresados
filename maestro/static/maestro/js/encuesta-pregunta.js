@@ -3,6 +3,7 @@
     const TIPOS_CON_OPCIONES = ['seleccion_unica', 'seleccion_multiple', 'matriz_seleccion'];
     const TIPO_MATRIZ = 'matriz_seleccion';
     const TIPO_TEXTO_CORTO = 'texto_corto';
+    const TIPO_CURSOS_SQL = 'seleccion_multiple_cursos';
     const PREFIJO_OPCIONES = 'opciones';
     const PREFIJO_FILAS = 'filas_matriz';
 
@@ -12,6 +13,7 @@
     const opcionesBlockHelp = document.getElementById('opciones-block-help');
     const filasMatrizBlock = document.getElementById('filas-matriz-block');
     const textoMaximoField = document.getElementById('field-texto-maximo');
+    const cursosSqlHelp = document.getElementById('cursos-sql-help');
     const btnAgregarOpcion = document.getElementById('btn-agregar-opcion');
     const btnAgregarFila = document.getElementById('btn-agregar-fila');
     const btnAplicarPlantilla = document.getElementById('btn-aplicar-plantilla');
@@ -214,6 +216,9 @@
         }
         if (textoMaximoField) {
             textoMaximoField.classList.toggle('is-hidden', !esTextoCorto);
+        }
+        if (cursosSqlHelp) {
+            cursosSqlHelp.classList.toggle('is-hidden', tipo !== TIPO_CURSOS_SQL);
         }
         if (opcionesBlockTitle) {
             opcionesBlockTitle.textContent = esMatriz

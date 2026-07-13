@@ -3,7 +3,11 @@
 {% block dashboard_title %}Egresados · {{ encuesta.titulo }}{% endblock %}
 {% block dashboard_heading %}{{ encuesta.titulo }}{% endblock %}
 {% block dashboard_subtitle %}
-{% if solo_lectura %}
+{% if modo_reenvio %}
+Debe volver a completar esta encuesta con la información actualizada.
+{% elif modo_edicion %}
+Modifique sus respuestas y guarde los cambios.
+{% elif solo_lectura %}
 Encuesta completada el {{ respuesta_guardada.completada_en|date:"d/m/Y H:i" }}.
 {% else %}
 Complete todas las preguntas obligatorias y envíe sus respuestas.
@@ -17,7 +21,17 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
             {% if encuesta.descripcion %}
             <p class="egresado-card__text">{{ encuesta.descripcion }}</p>
             {% endif %}
-            {% if solo_lectura %}
+            {% if modo_reenvio %}
+            <p class="egresado-card__text">
+                <span class="encuesta-badge encuesta-badge--pendiente">Reenvío obligatorio</span>
+                Actualice sus respuestas y envíe el formulario nuevamente.
+            </p>
+            {% elif modo_edicion %}
+            <p class="egresado-card__text">
+                <span class="encuesta-badge encuesta-badge--completada">Completada</span>
+                Puede editar sus respuestas mientras la encuesta esté publicada.
+            </p>
+            {% elif solo_lectura %}
             <p class="egresado-card__text">
                 <span class="encuesta-badge encuesta-badge--completada">Completada</span>
                 Sus respuestas no pueden modificarse.
@@ -77,6 +91,42 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
                         </label>
                         {% empty %}
                         <p class="egresado-card__text">Sin opciones.</p>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+
+                {% elif pregunta.tipo == 'seleccion_multiple_cursos' %}
+                <div class="encuesta-preview-checkboxes" data-cursos-pregunta>
+                    {% if solo_lectura %}
+                        {% if saved and saved.textos %}
+                        {% for texto in saved.textos %}
+                        <p class="encuesta-respuesta-valor">✓ {{ texto }}</p>
+                        {% endfor %}
+                        {% else %}
+                        <p class="encuesta-respuesta-valor">—</p>
+                        {% endif %}
+                    {% else %}
+                        {% if not item.cursos_sql_disponible %}
+                        <p class="egresado-card__text">
+                            No fue posible consultar sus cursos en este momento.
+                        </p>
+                        {% elif item.cursos_solo_ninguno %}
+                        <p class="egresado-card__text">
+                            No se encontraron cursos para su código.
+                        </p>
+                        {% endif %}
+                        {% for opcion in item.cursos_opciones %}
+                        <label class="encuesta-preview-check">
+                            <input
+                                type="checkbox"
+                                name="pregunta_{{ pregunta.pk }}_curso_{{ opcion.clave }}"
+                                value="1"
+                                data-curso-opcion
+                                {% if opcion.es_ninguno %}data-curso-ninguno{% endif %}
+                                {% if opcion.clave in item.post_cursos_claves %}checked{% endif %}
+                            >
+                            {{ opcion.etiqueta }}
+                        </label>
                         {% endfor %}
                     {% endif %}
                 </div>
@@ -161,9 +211,19 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
 
     {% if not solo_lectura %}
     <div class="egresado-form__actions encuesta-respuesta-actions">
-        <button type="submit" class="egresado-btn egresado-btn--primary" onclick="return confirm('¿Enviar sus respuestas? No podrá modificarlas después.');">
+        {% if modo_reenvio %}
+        <button type="submit" class="egresado-btn egresado-btn--primary" onclick="return confirm('¿Reenviar sus respuestas actualizadas?');">
+            Reenviar encuesta
+        </button>
+        {% elif modo_edicion %}
+        <button type="submit" class="egresado-btn egresado-btn--primary" onclick="return confirm('¿Guardar los cambios en sus respuestas?');">
+            Guardar cambios
+        </button>
+        {% else %}
+        <button type="submit" class="egresado-btn egresado-btn--primary" onclick="return confirm('¿Enviar sus respuestas?{% if not encuesta.permite_edicion_egresado %} No podrá modificarlas después.{% endif %}');">
             Enviar encuesta
         </button>
+        {% endif %}
         <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_encuestas_lista' %}">Cancelar</a>
     </div>
     {% endif %}
@@ -171,6 +231,7 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
 {% if not solo_lectura %}
 {{ reglas_json|json_script:"reglas-ocultacion-data" }}
 <script src="{% static 'maestro/js/encuesta-respuesta-condicional.js' %}?v=1"></script>
+<script src="{% static 'maestro/js/encuesta-respuesta-cursos.js' %}?v=1"></script>
 {% endif %}
 {% else %}
 <section class="egresado-card egresado-card--wide">

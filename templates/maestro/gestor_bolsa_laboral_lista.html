@@ -1,0 +1,62 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Bolsa laboral{% endblock %}
+{% block dashboard_heading %}Bolsa laboral{% endblock %}
+{% block dashboard_subtitle %}Publicaciones de oportunidades de empleo para egresados al día en encuestas.{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Publicaciones</h3>
+            <p class="egresado-card__text">{{ publicaciones|length }} publicación{{ publicaciones|length|pluralize }}.</p>
+        </div>
+        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_bolsa_laboral_crear' %}">Nueva publicación</a>
+    </div>
+
+    {% if publicaciones %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Título</th>
+                    <th>Estado</th>
+                    <th>Actualizada</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for publicacion in publicaciones %}
+                <tr>
+                    <td>{{ publicacion.titulo }}</td>
+                    <td>
+                        <span class="encuesta-badge encuesta-badge--{{ publicacion.estado }}">
+                            {{ publicacion.get_estado_display }}
+                        </span>
+                    </td>
+                    <td>{{ publicacion.actualizado_en|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_bolsa_laboral_editar' publicacion.pk %}">Editar</a>
+                        {% if publicacion.estado == 'borrador' %}
+                        <form method="post" action="{% url 'maestro:gestor_bolsa_laboral_publicar' publicacion.pk %}" class="egresado-inline-form">
+                            {% csrf_token %}
+                            <button type="submit" class="egresado-btn egresado-btn--primary egresado-btn--sm">Publicar</button>
+                        </form>
+                        {% endif %}
+                        <form method="post" action="{% url 'maestro:gestor_bolsa_laboral_eliminar' publicacion.pk %}" class="egresado-inline-form" onsubmit="return confirm('¿Eliminar esta publicación?');">
+                            {% csrf_token %}
+                            <button type="submit" class="egresado-btn egresado-btn--danger egresado-btn--sm">Eliminar</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin publicaciones</h3>
+        <p class="egresado-empty-state__text">Cree la primera oferta de bolsa laboral.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

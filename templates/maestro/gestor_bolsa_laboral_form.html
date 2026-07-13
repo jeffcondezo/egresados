@@ -1,0 +1,25 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Bolsa laboral{% if es_edicion %} · Editar{% else %} · Nueva{% endif %}{% endblock %}
+{% block dashboard_heading %}{% if es_edicion %}Editar publicación{% else %}Nueva publicación{% endif %}{% endblock %}
+{% block dashboard_subtitle %}Título, imagen, descripción y enlace de contacto.{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <form method="post" enctype="multipart/form-data" class="egresado-form" novalidate>
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="egresado-form__error">{{ field.errors.0 }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_bolsa_laboral_lista' %}">Cancelar</a>
+            {% if es_edicion and publicacion.estado == 'borrador' %}
+            <button type="submit" formaction="{% url 'maestro:gestor_bolsa_laboral_publicar' publicacion.pk %}" formmethod="post" class="egresado-btn egresado-btn--ghost">Publicar</button>
+            {% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

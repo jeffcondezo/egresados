@@ -1,0 +1,159 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Usuarios egresados{% endblock %}
+{% block dashboard_heading %}Usuarios egresados{% endblock %}
+{% block dashboard_subtitle %}Consulte cuentas de egresados y restablezca contraseñas. Se listan los más recientes primero (20 por página).{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Filtros de búsqueda</h3>
+            <p class="egresado-card__text">
+                Opcional: refine la lista con DNI (ej. 90000001), código de alumno (ej. 99000001) o apellido paterno.
+            </p>
+        </div>
+    </div>
+
+    <form
+        method="get"
+        action="{% url 'maestro:gestor_egresados_usuarios' %}"
+        class="gestor-filter-bar gestor-filter-bar--usuarios"
+        novalidate
+    >
+        <input type="hidden" name="page" value="1">
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_dni">DNI</label>
+            <input
+                class="egresado-form__input"
+                id="id_dni"
+                name="dni"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="Ej. 90000001"
+                value="{{ dni_buscado }}"
+            >
+        </div>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_codigo">Código</label>
+            <input
+                class="egresado-form__input"
+                id="id_codigo"
+                name="codigo"
+                type="text"
+                autocomplete="off"
+                placeholder="Ej. 99000001"
+                value="{{ codigo_buscado }}"
+            >
+        </div>
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="id_apellido">Apellido paterno</label>
+            <input
+                class="egresado-form__input"
+                id="id_apellido"
+                name="apellido"
+                type="text"
+                autocomplete="off"
+                placeholder="Ej. Pérez"
+                value="{{ apellido_buscado }}"
+            >
+        </div>
+        <div class="gestor-filter-bar__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Buscar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Usuarios registrados</h3>
+            {% if page_obj.paginator.count %}
+            <p class="egresado-card__text">
+                Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de
+                {{ page_obj.paginator.count }} usuario{{ page_obj.paginator.count|pluralize }}
+                {% if filtros_aplicados %}con los filtros aplicados{% endif %}.
+            </p>
+            {% else %}
+            <p class="egresado-card__text">0 usuarios en el sistema{% if filtros_aplicados %} con los filtros aplicados{% endif %}.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if page_obj.paginator.count %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>DNI</th>
+                    <th>Código</th>
+                    <th>Nombre</th>
+                    <th>Escuela</th>
+                    <th>Estado</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for egresado in page_obj %}
+                <tr>
+                    <td>{{ egresado.dni }}</td>
+                    <td>{{ egresado.codigo|default:"-" }}</td>
+                    <td>{{ egresado.nombre_completo }}</td>
+                    <td>{{ egresado.escuela|default:"-" }}</td>
+                    <td>
+                        {% if egresado.tiene_password_configurada %}
+                        Activo
+                        {% else %}
+                        Pendiente activación
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a
+                            class="egresado-btn egresado-btn--ghost"
+                            href="{% url 'maestro:gestor_egresado_reset_password' egresado.pk %}"
+                        >
+                            Restablecer contraseña
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="gestor-pagination" aria-label="Paginación de usuarios">
+        {% if page_obj.has_previous %}
+        <a
+            class="egresado-btn egresado-btn--ghost"
+            href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.previous_page_number }}"
+        >
+            Anterior
+        </a>
+        {% endif %}
+        <span class="gestor-pagination__status">
+            Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+        </span>
+        {% if page_obj.has_next %}
+        <a
+            class="egresado-btn egresado-btn--ghost"
+            href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.next_page_number }}"
+        >
+            Siguiente
+        </a>
+        {% endif %}
+    </nav>
+    {% endif %}
+    {% elif filtros_aplicados %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">No se encontraron usuarios</h3>
+        <p class="egresado-empty-state__text">Pruebe con DNI, código o apellido paterno.</p>
+    </div>
+    {% else %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin usuarios registrados</h3>
+        <p class="egresado-empty-state__text">Aún no hay egresados en el sistema local.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "maestro/egresado_dashboard_base.html" %}
+{% block dashboard_title %}Egresados · {{ publicacion.titulo }}{% endblock %}
+{% block dashboard_heading %}{{ publicacion.titulo }}{% endblock %}
+{% block dashboard_subtitle %}Detalle de la oportunidad laboral.{% endblock %}
+{% block dashboard_content %}
+<div class="bolsa-laboral-detalle">
+    <div class="bolsa-laboral-detalle__toolbar">
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_bolsa_laboral_lista' %}">
+            Volver al listado
+        </a>
+    </div>
+
+    <article class="egresado-card egresado-card--wide bolsa-laboral-detalle__card">
+        <div class="bolsa-laboral-detalle__layout{% if not publicacion.imagen %} bolsa-laboral-detalle__layout--solo{% endif %}">
+            {% if publicacion.imagen %}
+            <div class="bolsa-laboral-detalle__media">
+                <img
+                    class="bolsa-laboral-detalle__img"
+                    src="{{ publicacion.imagen.url }}"
+                    alt="{{ publicacion.titulo }}"
+                >
+            </div>
+            {% endif %}
+            <div class="bolsa-laboral-detalle__content">
+                <p class="bolsa-laboral-detalle__eyebrow">Oportunidad laboral</p>
+                <div class="bolsa-laboral-detalle__description">{{ publicacion.descripcion|linebreaksbr }}</div>
+                <div class="bolsa-laboral-detalle__actions">
+                    <a
+                        class="egresado-btn egresado-btn--primary egresado-btn--large"
+                        href="{{ publicacion.enlace_contacto }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        Contactar / postular
+                    </a>
+                </div>
+            </div>
+        </div>
+    </article>
+</div>
+{% endblock %}

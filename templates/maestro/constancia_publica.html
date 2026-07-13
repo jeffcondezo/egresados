@@ -1,0 +1,154 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Verificación de constancia · UNHEVAL</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f4f6f8;
+            --card: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --accent: #0f4c81;
+            --danger: #b91c1c;
+            --danger-bg: #fef2f2;
+            --border: #e5e7eb;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        .constancia-page {
+            max-width: 760px;
+            margin: 2rem auto;
+            padding: 0 1rem 3rem;
+        }
+        .constancia-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 2rem;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        }
+        .constancia-header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+        .constancia-header h1 {
+            margin: 0 0 0.5rem;
+            font-size: 1.1rem;
+            color: var(--accent);
+        }
+        .constancia-header p {
+            margin: 0.15rem 0;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+        .constancia-title {
+            text-align: center;
+            font-weight: 700;
+            font-size: 1rem;
+            margin: 1.5rem 0 0.75rem;
+        }
+        .constancia-date {
+            text-align: center;
+            font-weight: 600;
+            margin-bottom: 1.25rem;
+        }
+        .constancia-intro {
+            margin-bottom: 1rem;
+        }
+        .constancia-field {
+            margin: 0.35rem 0;
+            font-size: 0.95rem;
+        }
+        .constancia-field strong {
+            font-weight: 700;
+        }
+        .constancia-footer {
+            margin-top: 1.5rem;
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--accent);
+            font-weight: 600;
+        }
+        .constancia-alert {
+            background: var(--danger-bg);
+            border: 1px solid #fecaca;
+            color: var(--danger);
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1.25rem;
+            font-weight: 600;
+        }
+        .constancia-badge {
+            display: inline-block;
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid #a7f3d0;
+            border-radius: 999px;
+            padding: 0.25rem 0.75rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <main class="constancia-page">
+        <article class="constancia-card">
+            {% if vigente %}
+            <span class="constancia-badge">Constancia vigente</span>
+            {% else %}
+            <div class="constancia-alert">
+                Esta constancia ya no está vigente. El egresado tiene encuestas pendientes por completar.
+            </div>
+            {% endif %}
+
+            <header class="constancia-header">
+                <h1>Universidad Nacional Hermilio Valdizán</h1>
+                <p>Dirección de Asuntos y Servicios Académicos</p>
+                <p>Unidad de Gestión Pedagógica</p>
+                <p>"Unidad Funcional de Seguimiento al Egresado y Vinculación Laboral"</p>
+            </header>
+
+            {% if vigente %}
+            <h2 class="constancia-title">
+                Constancia de satisfacción y actualización de datos del egresado de la
+                Universidad Nacional Hermilio Valdizán - Huánuco
+            </h2>
+            <p class="constancia-date">{{ contexto.fecha_emision }}</p>
+
+            <p class="constancia-intro">
+                La Unidad Funcional de Seguimiento al Egresado y Vinculación Laboral de la UNHEVAL,
+                da la Constancia de Satisfacción y Actualización de Datos personales, académicos y
+                laborales del egresado {{ contexto.nombre_completo }}. Algunos datos del egresado:
+            </p>
+
+            <div class="constancia-field"><strong>APELLIDOS</strong> : {{ contexto.apellidos }}</div>
+            <div class="constancia-field"><strong>NOMBRES</strong> : {{ contexto.nombres }}</div>
+            <div class="constancia-field"><strong>SEXO</strong> : {{ contexto.sexo }}</div>
+            <div class="constancia-field"><strong>DOCUMENTO DE IDENTIDAD</strong> : {{ contexto.dni }}</div>
+            <div class="constancia-field"><strong>PROGRAMA DE EGRESO</strong> : {{ contexto.programa_egreso }}</div>
+            <div class="constancia-field"><strong>AÑO DE EGRESO</strong> : {{ contexto.anio_egreso }}</div>
+            <div class="constancia-field"><strong>CORREO ELECTRÓNICO</strong> : {{ contexto.correo }}</div>
+            <div class="constancia-field"><strong>DOMICILIO ACTUAL</strong> : {{ contexto.domicilio }}</div>
+            <div class="constancia-field"><strong>TELÉFONO CELULAR</strong> : {{ contexto.celular }}</div>
+            <div class="constancia-field"><strong>ESTADO DE ENCUESTA</strong> : {{ contexto.estado_encuesta }}</div>
+            <div class="constancia-field"><strong>ESTADO DE DATOS</strong> : {{ contexto.estado_datos }}</div>
+
+            <p class="constancia-footer">
+                "Unidad Funcional de Seguimiento al Egresado y Vinculación Laboral - UNHEVAL"
+            </p>
+            {% endif %}
+        </article>
+    </main>
+</body>
+</html>

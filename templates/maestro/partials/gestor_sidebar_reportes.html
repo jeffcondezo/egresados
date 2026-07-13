@@ -1,0 +1,85 @@
+<div class="egresado-sidebar__group egresado-sidebar__group--reportes{% if dashboard_section == 'reportes' %} egresado-sidebar__group--open{% endif %}">
+    <a
+        class="egresado-sidebar__link{% if dashboard_section == 'reportes' %} egresado-sidebar__link--parent-active{% endif %}"
+        href="{% url 'maestro:gestor_reportes_index' %}{% if reporte_tipo %}?tipo={{ reporte_tipo }}{% endif %}"
+    >
+        <span class="egresado-sidebar__link-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M8 19V9"/><path d="M12 19V12"/><path d="M16 19V7"/><path d="M20 19V15"/></svg>
+        </span>
+        <span class="egresado-sidebar__link-text">Reportes</span>
+        {% if dashboard_section == 'reportes' %}
+        <span class="egresado-sidebar__group-caret" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </span>
+        {% endif %}
+    </a>
+    {% if dashboard_section == 'reportes' %}
+    <div class="egresado-sidebar__subnav" role="group" aria-label="Tipos de reporte">
+        {% if reporte_encuesta %}
+        <div class="egresado-sidebar__subnav-context">
+            <span class="egresado-sidebar__subnav-context-label">Encuesta</span>
+            <p class="egresado-sidebar__subnav-label" title="{{ reporte_encuesta.titulo }}">{{ reporte_encuesta.titulo|truncatechars:34 }}</p>
+        </div>
+        {% endif %}
+        <div class="egresado-sidebar__subnav-links">
+            {% if reporte_encuesta %}
+            <a
+                class="egresado-sidebar__sublink egresado-sidebar__sublink--preguntas{% if reporte_tipo == 'preguntas' %} egresado-sidebar__sublink--active{% endif %}"
+                href="{% url 'maestro:gestor_encuesta_reporte' reporte_encuesta.pk %}"
+            >
+                <span class="egresado-sidebar__sublink-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 3h6v4H9z"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+                </span>
+                Por pregunta
+            </a>
+            <a
+                class="egresado-sidebar__sublink egresado-sidebar__sublink--completados{% if reporte_tipo == 'completados' %} egresado-sidebar__sublink--active{% endif %}"
+                href="{% url 'maestro:gestor_encuesta_reporte_completados' reporte_encuesta.pk %}"
+            >
+                <span class="egresado-sidebar__sublink-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                Completados
+            </a>
+            <a
+                class="egresado-sidebar__sublink egresado-sidebar__sublink--pendientes{% if reporte_tipo == 'pendientes' %} egresado-sidebar__sublink--active{% endif %}"
+                href="{% url 'maestro:gestor_encuesta_reporte_pendientes' reporte_encuesta.pk %}"
+            >
+                <span class="egresado-sidebar__sublink-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                </span>
+                Pendientes
+            </a>
+            {% else %}
+            <a
+                class="egresado-sidebar__sublink egresado-sidebar__sublink--preguntas{% if reporte_tipo == 'preguntas' %} egresado-sidebar__sublink--active{% endif %}"
+                href="{% url 'maestro:gestor_reportes_index' %}?tipo=preguntas"
+            >
+                <span class="egresado-sidebar__sublink-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 3h6v4H9z"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+                </span>
+                Por pregunta
+            </a>
+            <a
+                class="egresado-sidebar__sublink egresado-sidebar__sublink--completados{% if reporte_tipo == 'completados' %} egresado-sidebar__sublink--active{% endif %}"
+                href="{% url 'maestro:gestor_reportes_index' %}?tipo=completados"
+            >
+                <span class="egresado-sidebar__sublink-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                Completados
+            </a>
+            <a
+                class="egresado-sidebar__sublink egresado-sidebar__sublink--pendientes{% if reporte_tipo == 'pendientes' %} egresado-sidebar__sublink--active{% endif %}"
+                href="{% url 'maestro:gestor_reportes_index' %}?tipo=pendientes"
+            >
+                <span class="egresado-sidebar__sublink-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                </span>
+                Pendientes
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>

@@ -1,19 +1,60 @@
 from functools import wraps
 import io
+import json
 from typing import Optional
 
 from django.contrib import messages
 from django.contrib.auth.views import LoginView, LogoutView
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Prefetch
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.forms import ValidationError as FormValidationError
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .encuesta_respuestas import mapa_respuestas_guardadas, validar_y_guardar_respuestas
+from .bolsa_laboral import puede_ver_bolsa_laboral, publicaciones_visibles
+from .constancia_egresado import (
+    asegurar_constancia_token,
+    contexto_constancia,
+    encuestas_pendientes_para_egresado,
+    encuestas_visibles_para_egresado,
+    puede_descargar_constancia,
+)
+from .constancia_pdf import generar_constancia_pdf
+
+from .encuesta_edicion import puede_editar_respuesta
+from .encuesta_reenvio import (
+    CriteriosReenvioEncuesta,
+    cancelar_obligacion,
+    crear_obligaciones_reenvio,
+    egresados_para_reenvio_por_criterios,
+    ids_reenvio_pendiente_para_egresado,
+    obligaciones_activas_para_encuesta,
+    tiene_reenvio_pendiente,
+)
+from .encuesta_respuestas import (
+    mapa_respuestas_guardadas,
+    validar_y_actualizar_respuestas,
+    validar_y_guardar_respuestas,
+    validar_y_reenviar_respuestas,
+)
+from .encuesta_asistencia import (
+    HEADERS_EXCEL_COMPLETADOS,
+    HEADERS_EXCEL_PENDIENTES,
+    completados_para_encuesta,
+    fila_asistencia_excel_row,
+    filas_completados,
+    filas_completados_pagina,
+    filas_pendientes,
+    filas_pendientes_pagina,
+    pendientes_para_encuesta,
+    resumen_asistencia,
+)
 from .encuesta_visibilidad import reglas_a_json, reglas_para_encuesta
+from .curso_alumno_sqlserver import opciones_cursos_para_codigo
 from .encuesta_reportes import (
     excel_headers_preguntas,
     export_rows_por_respuesta,
@@ -26,32 +67,87 @@ from .reportes_filtros import (
     normalizar_params,
 )
 from .forms import (
-    EgresadoApellidoForm,
+    ConfiguracionLoginEgresadoForm,
+    EgresadoActivacionApellidoForm,
+    EgresadoActivacionPasswordForm,
     EgresadoDNForm,
+    EgresadoIngresoPasswordForm,
     EgresadoPerfilForm,
     EncuestaForm,
     EncuestaPublicarForm,
     FilaMatrizPreguntaFormSet,
     GestorAuthenticationForm,
+    GestorEgresadoResetPasswordForm,
     OpcionPreguntaFormSet,
     PreguntaForm,
+    PublicacionBolsaLaboralForm,
     ReglaOcultacionForm,
+    ReenvioEncuestaCriteriosForm,
     validar_filas_matriz_formset,
     validar_opciones_formset,
 )
 from .encuesta_opciones_plantillas import OPCIONES_PLANTILLAS, sugerencias_autocompletado
+from .escuelas_catalogo import obtener_grupos_pregrado, grupos_pregrado_para_ui
+from .posgrado_catalogo import programas_posgrado_para_json
+from .egresado_sqlserver import (
+    SQLServerLookupError,
+    buscar_alumnos_para_gestor,
+    listar_situaciones_alumno,
+    resolver_o_crear_egresado_por_dni,
+)
+from .escuela_sqlserver import sincronizar_programas_academicos
 from .models import (
+    ConfiguracionLoginEgresado,
     Egresado,
     Encuesta,
+    EventoAuditoriaEncuesta,
     FilaMatrizPregunta,
+    ObligacionReenvioEncuesta,
     OpcionPregunta,
     Pregunta,
+    ProgramaAcademico,
+    PublicacionBolsaLaboral,
     ReglaOcultacionPregunta,
     RespuestaEncuesta,
+    SincronizacionEscuelas,
 )
 from .utils import normalize_dni
 
 from openpyxl import Workbook
+
+
+USUARIOS_EGRESADOS_PAGE_SIZE = 20
+REPORTE_ASISTENCIA_PAGE_SIZE = 20
+REPORTE_TIPO_PREGUNTAS = 'preguntas'
+REPORTE_TIPO_COMPLETADOS = 'completados'
+REPORTE_TIPO_PENDIENTES = 'pendientes'
+REPORTE_TIPOS = {
+    REPORTE_TIPO_PREGUNTAS,
+    REPORTE_TIPO_COMPLETADOS,
+    REPORTE_TIPO_PENDIENTES,
+}
+
+
+def _filtrar_egresados_usuarios(
+    *,
+    dni: str = '',
+    codigo: str = '',
+    apellido: str = '',
+):
+    egresados = Egresado.objects.all().order_by('-pk')
+
+    if dni:
+        egresados = egresados.filter(
+            Q(dni__icontains=dni) | Q(codigo__icontains=dni)
+        )
+    if codigo:
+        egresados = egresados.filter(
+            Q(codigo__icontains=codigo) | Q(dni__icontains=codigo)
+        )
+    if apellido:
+        egresados = egresados.filter(apellido_paterno__icontains=apellido)
+
+    return egresados
 
 
 def _contexto_pregunta_form(
@@ -102,6 +198,18 @@ def gestor_login_required(view_func):
     return _wrapped
 
 
+def gestor_admin_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request: HttpRequest, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect('maestro:gestor_login')
+        if not getattr(request.user, 'es_administrador', False):
+            raise Http404()
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
 @gestor_login_required
 def gestor_panel(request: HttpRequest) -> HttpResponse:
     return render(
@@ -111,20 +219,193 @@ def gestor_panel(request: HttpRequest) -> HttpResponse:
     )
 
 
+@gestor_admin_required
+def gestor_config_login_egresado(request: HttpRequest) -> HttpResponse:
+    config = ConfiguracionLoginEgresado.get_solo()
+    situaciones_catalogo = []
+    sql_disponible = True
+    try:
+        situaciones_catalogo = listar_situaciones_alumno()
+    except SQLServerLookupError:
+        sql_disponible = False
+
+    if request.method == 'POST':
+        form = ConfiguracionLoginEgresadoForm(
+            request.POST,
+            situaciones_catalogo=situaciones_catalogo,
+        )
+        if form.is_valid():
+            config.situaciones_alumno_permitidas = form.cleaned_data['situaciones_alumno_permitidas']
+            config.actualizado_por = request.user
+            config.save()
+            messages.success(request, 'Configuración de login actualizada.')
+            return redirect('maestro:gestor_config_login_egresado')
+    else:
+        form = ConfiguracionLoginEgresadoForm(
+            initial={
+                'situaciones_alumno_permitidas': config.situaciones_alumno_permitidas,
+            },
+            situaciones_catalogo=situaciones_catalogo,
+        )
+
+    return render(
+        request,
+        'maestro/gestor_config_login_egresado.html',
+        {
+            'dashboard_section': 'configuracion',
+            'form': form,
+            'config': config,
+            'sql_disponible': sql_disponible,
+        },
+    )
+
+
+@gestor_admin_required
+def gestor_escuelas_sync(request: HttpRequest) -> HttpResponse:
+    estado = SincronizacionEscuelas.get_solo()
+    sql_disponible = True
+
+    if request.method == 'POST':
+        try:
+            resultado = sincronizar_programas_academicos(gestor=request.user)
+            messages.success(
+                request,
+                (
+                    f'Sincronización completada: {resultado.creados} creados, '
+                    f'{resultado.actualizados} actualizados, {resultado.desactivados} desactivados. '
+                    f'Total activos: {resultado.total}.'
+                ),
+            )
+            return redirect('maestro:gestor_escuelas_sync')
+        except SQLServerLookupError:
+            sql_disponible = False
+            messages.error(
+                request,
+                'No se pudo conectar a SQL Server. Verifique la configuración e intente nuevamente.',
+            )
+
+    programas = ProgramaAcademico.objects.order_by('nivel', 'tipo_posgrado', 'orden', 'nombre')
+    conteos = {
+        'pregrado': programas.filter(
+            nivel=ProgramaAcademico.NIVEL_PREGRADO,
+            activo=True,
+        ).count(),
+        'maestria': programas.filter(
+            nivel=ProgramaAcademico.NIVEL_POSGRADO,
+            tipo_posgrado=ProgramaAcademico.TIPO_MAESTRIA,
+            activo=True,
+        ).count(),
+        'doctorado': programas.filter(
+            nivel=ProgramaAcademico.NIVEL_POSGRADO,
+            tipo_posgrado=ProgramaAcademico.TIPO_DOCTORADO,
+            activo=True,
+        ).count(),
+        'segundas_especialidades': programas.filter(
+            nivel=ProgramaAcademico.NIVEL_POSGRADO,
+            tipo_posgrado=ProgramaAcademico.TIPO_SEGUNDAS_ESPECIALIDADES,
+            activo=True,
+        ).count(),
+        'inactivos': programas.filter(activo=False).count(),
+    }
+
+    return render(
+        request,
+        'maestro/gestor_escuelas_sync.html',
+        {
+            'dashboard_section': 'escuelas_sync',
+            'estado': estado,
+            'sql_disponible': sql_disponible,
+            'programas': programas,
+            'conteos': conteos,
+        },
+    )
+
+
+@gestor_admin_required
+def gestor_egresados_usuarios(request: HttpRequest) -> HttpResponse:
+    dni = normalize_dni(request.GET.get('dni', ''))
+    codigo = (request.GET.get('codigo', '') or '').strip()
+    apellido = (request.GET.get('apellido', '') or '').strip()
+
+    filtros_aplicados = bool(dni or codigo or apellido)
+    egresados = _filtrar_egresados_usuarios(
+        dni=dni,
+        codigo=codigo,
+        apellido=apellido,
+    )
+
+    paginator = Paginator(egresados, USUARIOS_EGRESADOS_PAGE_SIZE)
+    page_number = request.GET.get('page')
+    if filtros_aplicados and not request.GET.get('page'):
+        page_number = 1
+    page_obj = paginator.get_page(page_number)
+
+    query_params = request.GET.copy()
+    query_params.pop('page', None)
+    query_string = query_params.urlencode()
+
+    return render(
+        request,
+        'maestro/gestor_egresados_usuarios.html',
+        {
+            'dashboard_section': 'usuarios_egresados',
+            'page_obj': page_obj,
+            'filtros_aplicados': filtros_aplicados,
+            'dni_buscado': dni,
+            'codigo_buscado': codigo,
+            'apellido_buscado': apellido,
+            'query_string': query_string,
+        },
+    )
+
+
+@gestor_admin_required
+def gestor_egresado_reset_password(request: HttpRequest, pk: int) -> HttpResponse:
+    egresado = get_object_or_404(Egresado, pk=pk)
+
+    if request.method == 'POST':
+        form = GestorEgresadoResetPasswordForm(request.POST)
+        if form.is_valid():
+            egresado.set_password(form.cleaned_data['password1'])
+            messages.success(
+                request,
+                f'Contraseña actualizada para {egresado.nombre_completo}.',
+            )
+            return redirect('maestro:gestor_egresados_usuarios')
+    else:
+        form = GestorEgresadoResetPasswordForm()
+
+    return render(
+        request,
+        'maestro/gestor_egresado_reset_password.html',
+        {
+            'dashboard_section': 'usuarios_egresados',
+            'egresado': egresado,
+            'form': form,
+        },
+    )
+
+
 @gestor_login_required
 def gestor_consulta_alumnos(request: HttpRequest) -> HttpResponse:
     dni = normalize_dni(request.GET.get('dni', ''))
     codigo = (request.GET.get('codigo', '') or '').strip()
 
     filtros_aplicados = bool(dni or codigo)
-    alumnos = Egresado.objects.none()
+    alumnos = []
+    sql_disponible = True
+    config = ConfiguracionLoginEgresado.get_solo()
+    situaciones_permitidas = config.situaciones_como_texto()
 
     if filtros_aplicados:
-        alumnos = Egresado.objects.all()
-        if dni:
-            alumnos = alumnos.filter(dni=dni)
-        if codigo:
-            alumnos = alumnos.filter(codigo__icontains=codigo)
+        try:
+            alumnos = buscar_alumnos_para_gestor(
+                dni=dni,
+                codigo=codigo,
+                situaciones_permitidas=situaciones_permitidas,
+            )
+        except SQLServerLookupError:
+            sql_disponible = False
 
     return render(
         request,
@@ -135,6 +416,8 @@ def gestor_consulta_alumnos(request: HttpRequest) -> HttpResponse:
             'filtros_aplicados': filtros_aplicados,
             'dni_buscado': dni,
             'codigo_buscado': codigo,
+            'sql_disponible': sql_disponible,
+            'situaciones_permitidas': situaciones_permitidas,
         },
     )
 
@@ -146,11 +429,12 @@ def gestor_reportes_index(request: HttpRequest) -> HttpResponse:
         .annotate(num_preguntas=Count('preguntas'))
         .order_by('-actualizado_en')
     )
+    reporte_tipo = _reporte_tipo(request.GET.get('tipo', ''))
     return render(
         request,
         'maestro/gestor_reportes_index.html',
         {
-            'dashboard_section': 'reportes',
+            **_contexto_sidebar_reporte(reporte_tipo=reporte_tipo),
             'encuestas': encuestas,
         },
     )
@@ -158,6 +442,88 @@ def gestor_reportes_index(request: HttpRequest) -> HttpResponse:
 
 def _get_encuesta_gestor(pk: int) -> Encuesta:
     return get_object_or_404(Encuesta, pk=pk)
+
+
+def _reporte_tipo(value: str) -> str:
+    tipo = (value or REPORTE_TIPO_PREGUNTAS).strip()
+    if tipo not in REPORTE_TIPOS:
+        return REPORTE_TIPO_PREGUNTAS
+    return tipo
+
+
+def _contexto_sidebar_reporte(
+    *,
+    encuesta: Optional[Encuesta] = None,
+    reporte_tipo: str = REPORTE_TIPO_PREGUNTAS,
+) -> dict:
+    return {
+        'dashboard_section': 'reportes',
+        'reporte_encuesta': encuesta,
+        'reporte_tipo': _reporte_tipo(reporte_tipo),
+    }
+
+
+def _query_reporte(request: HttpRequest, **overrides: str) -> str:
+    params = request.GET.copy()
+    params.pop('page', None)
+    for key, value in overrides.items():
+        if value:
+            params[key] = value
+        else:
+            params.pop(key, None)
+    return params.urlencode()
+
+
+def _query_filtros_asistencia(request: HttpRequest, *, incluir_fechas: bool = True) -> str:
+    params = request.GET.copy()
+    for key in ('page', 'vista', 'pregunta', 'tipo', 'opcion', 'contiene', 'fila', 'matriz_opcion'):
+        params.pop(key, None)
+    if not incluir_fechas:
+        params.pop('desde', None)
+        params.pop('hasta', None)
+    return params.urlencode()
+
+
+def _redirect_vista_reporte_legacy(request: HttpRequest, pk: int) -> Optional[HttpResponse]:
+    vista = (request.GET.get('vista') or '').strip()
+    if vista == 'completados':
+        destino = reverse('maestro:gestor_encuesta_reporte_completados', args=[pk])
+        query = _query_filtros_asistencia(request, incluir_fechas=True)
+        return redirect(f'{destino}?{query}' if query else destino)
+    if vista == 'pendientes':
+        destino = reverse('maestro:gestor_encuesta_reporte_pendientes', args=[pk])
+        query = _query_filtros_asistencia(request, incluir_fechas=False)
+        return redirect(f'{destino}?{query}' if query else destino)
+    return None
+
+
+def _pagina_reporte(request: HttpRequest, objetos):
+    paginator = Paginator(objetos, REPORTE_ASISTENCIA_PAGE_SIZE)
+    return paginator.get_page(request.GET.get('page'))
+
+
+def _excel_response(wb: Workbook, filename: str) -> HttpResponse:
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+
+    response = HttpResponse(
+        out.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+def _programas_posgrado_json() -> str:
+    return json.dumps(programas_posgrado_para_json())
+
+
+def _grupos_pregrado_json() -> str:
+    data = {
+        clave: carreras for clave, _, carreras in obtener_grupos_pregrado()
+    }
+    return json.dumps(data)
 
 
 def _get_pregunta_encuesta(encuesta_pk: int, pregunta_pk: int) -> Pregunta:
@@ -325,6 +691,9 @@ def gestor_encuesta_crear(request: HttpRequest) -> HttpResponse:
             'dashboard_section': 'encuestas',
             'form': form,
             'es_edicion': False,
+            'programas_posgrado_json': _programas_posgrado_json(),
+            'grupos_pregrado_json': _grupos_pregrado_json(),
+            'grupos_pregrado': grupos_pregrado_para_ui(),
         },
     )
 
@@ -332,6 +701,13 @@ def gestor_encuesta_crear(request: HttpRequest) -> HttpResponse:
 @gestor_login_required
 def gestor_encuesta_detalle(request: HttpRequest, pk: int) -> HttpResponse:
     encuesta = _get_encuesta_gestor(pk)
+
+    if request.method == 'POST' and encuesta.estado == Encuesta.ESTADO_PUBLICADA:
+        encuesta.permite_edicion_egresado = request.POST.get('permite_edicion_egresado') == 'on'
+        encuesta.save(update_fields=['permite_edicion_egresado', 'actualizado_en'])
+        messages.success(request, 'Configuración de edición actualizada.')
+        return redirect('maestro:gestor_encuesta_detalle', pk=encuesta.pk)
+
     preguntas = encuesta.preguntas.prefetch_related(
         Prefetch(
             'opciones',
@@ -355,22 +731,80 @@ def gestor_encuesta_detalle(request: HttpRequest, pk: int) -> HttpResponse:
 
 @gestor_login_required
 def gestor_encuesta_reporte(request: HttpRequest, pk: int) -> HttpResponse:
+    redireccion = _redirect_vista_reporte_legacy(request, pk)
+    if redireccion:
+        return redireccion
+
     encuesta = _get_encuesta_gestor(pk)
     filtros = normalizar_params(request.GET)
     respuestas_qs = aplicar_filtros_respuestas(encuesta, filtros)
     resumen = resumen_encuesta(encuesta, respuestas_qs=respuestas_qs)
     items = resultados_por_pregunta(encuesta, respuestas_qs=respuestas_qs)
     meta = metadata_preguntas(encuesta)
+
     return render(
         request,
         'maestro/gestor_encuesta_reporte.html',
         {
-            'dashboard_section': 'encuestas',
+            **_contexto_sidebar_reporte(encuesta=encuesta, reporte_tipo=REPORTE_TIPO_PREGUNTAS),
             'encuesta': encuesta,
             'resumen': resumen,
             'items': items,
             'meta_reportes': meta,
             'filtros': filtros,
+            'query_string': _query_reporte(request),
+        },
+    )
+
+
+@gestor_login_required
+def gestor_encuesta_reporte_completados(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    filtros = normalizar_params(request.GET)
+    completados_page = _pagina_reporte(
+        request,
+        completados_para_encuesta(encuesta, filtros),
+    )
+    filas = filas_completados_pagina(completados_page)
+
+    return render(
+        request,
+        'maestro/gestor_encuesta_reporte_completados.html',
+        {
+            **_contexto_sidebar_reporte(encuesta=encuesta, reporte_tipo=REPORTE_TIPO_COMPLETADOS),
+            'encuesta': encuesta,
+            'asistencia': resumen_asistencia(encuesta, filtros),
+            'meta_reportes': metadata_preguntas(encuesta),
+            'filtros': filtros,
+            'completados_page': completados_page,
+            'filas': filas,
+            'query_string': _query_filtros_asistencia(request, incluir_fechas=True),
+        },
+    )
+
+
+@gestor_login_required
+def gestor_encuesta_reporte_pendientes(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    filtros = normalizar_params(request.GET)
+    pendientes_page = _pagina_reporte(
+        request,
+        pendientes_para_encuesta(encuesta, filtros),
+    )
+    filas = filas_pendientes_pagina(pendientes_page)
+
+    return render(
+        request,
+        'maestro/gestor_encuesta_reporte_pendientes.html',
+        {
+            **_contexto_sidebar_reporte(encuesta=encuesta, reporte_tipo=REPORTE_TIPO_PENDIENTES),
+            'encuesta': encuesta,
+            'asistencia': resumen_asistencia(encuesta, filtros),
+            'meta_reportes': metadata_preguntas(encuesta),
+            'filtros': filtros,
+            'pendientes_page': pendientes_page,
+            'filas': filas,
+            'query_string': _query_filtros_asistencia(request, incluir_fechas=False),
         },
     )
 
@@ -475,6 +909,36 @@ def gestor_encuesta_reporte_excel(request: HttpRequest, pk: int) -> HttpResponse
 
 
 @gestor_login_required
+def gestor_encuesta_reporte_completados_excel(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    filtros = normalizar_params(request.GET)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Completados'
+    ws.append(HEADERS_EXCEL_COMPLETADOS)
+    for fila in filas_completados(encuesta, filtros):
+        ws.append(fila_asistencia_excel_row(fila, incluir_completada=True))
+
+    return _excel_response(wb, f'completados_encuesta_{encuesta.pk}.xlsx')
+
+
+@gestor_login_required
+def gestor_encuesta_reporte_pendientes_excel(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    filtros = normalizar_params(request.GET)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Pendientes'
+    ws.append(HEADERS_EXCEL_PENDIENTES)
+    for fila in filas_pendientes(encuesta, filtros):
+        ws.append(fila_asistencia_excel_row(fila, incluir_completada=False))
+
+    return _excel_response(wb, f'pendientes_encuesta_{encuesta.pk}.xlsx')
+
+
+@gestor_login_required
 def gestor_encuesta_editar(request: HttpRequest, pk: int) -> HttpResponse:
     encuesta = _get_encuesta_gestor(pk)
     bloqueo = _redirect_si_no_editable(request, encuesta)
@@ -499,6 +963,9 @@ def gestor_encuesta_editar(request: HttpRequest, pk: int) -> HttpResponse:
             'encuesta': encuesta,
             'form': form,
             'preguntas': preguntas,
+            'programas_posgrado_json': _programas_posgrado_json(),
+            'grupos_pregrado_json': _grupos_pregrado_json(),
+            'grupos_pregrado': grupos_pregrado_para_ui(),
         },
     )
 
@@ -521,20 +988,33 @@ def gestor_encuesta_publicar(request: HttpRequest, pk: int) -> HttpResponse:
     preguntas = encuesta.preguntas.prefetch_related('opciones', 'filas_matriz')
 
     if request.method == 'POST':
-        form = EncuestaPublicarForm(request.POST)
+        form = EncuestaPublicarForm(encuesta, request.POST)
         if form.is_valid():
             encuesta.alcance = form.cleaned_data['alcance']
             encuesta.escuela = form.cleaned_data.get('escuela') or ''
+            encuesta.permite_edicion_egresado = form.cleaned_data.get(
+                'permite_edicion_egresado',
+                False,
+            )
             encuesta.estado = Encuesta.ESTADO_PUBLICADA
-            encuesta.save(update_fields=['alcance', 'escuela', 'estado', 'actualizado_en'])
+            encuesta.save(
+                update_fields=[
+                    'alcance',
+                    'escuela',
+                    'permite_edicion_egresado',
+                    'estado',
+                    'actualizado_en',
+                ]
+            )
             messages.success(request, 'Encuesta publicada correctamente.')
             return redirect('maestro:gestor_encuesta_detalle', pk=encuesta.pk)
     else:
         form = EncuestaPublicarForm(
+            encuesta,
             initial={
                 'alcance': encuesta.alcance or Encuesta.ALCANCE_TODOS,
                 'escuela': encuesta.escuela,
-            }
+            },
         )
 
     return render(
@@ -688,6 +1168,31 @@ def gestor_encuesta_regla_eliminar(
     return redirect('maestro:gestor_encuesta_reglas', pk=encuesta.pk)
 
 
+def _iniciar_sesion_egresado(request: HttpRequest, egresado: Egresado) -> None:
+    request.session.cycle_key()
+    request.session[SESSION_EGRESADO_ID] = egresado.pk
+    request.session.pop(SESSION_EGRESADO_DNI, None)
+
+
+def _egresado_desde_sesion_dni(
+    request: HttpRequest,
+) -> tuple[Optional[str], Optional[Egresado], bool]:
+    dni = request.session.get(SESSION_EGRESADO_DNI)
+    if not dni:
+        return None, None, False
+    try:
+        return dni, Egresado.objects.get(dni=dni), False
+    except Egresado.DoesNotExist:
+        request.session.pop(SESSION_EGRESADO_DNI, None)
+        return None, None, True
+
+
+def _redirect_tras_dni(egresado: Egresado) -> str:
+    if egresado.tiene_password_configurada:
+        return reverse('maestro:egresado_ingreso_password')
+    return reverse('maestro:egresado_activar_cuenta')
+
+
 def egresado_ingreso_dni(request: HttpRequest) -> HttpResponse:
     if request.session.get(SESSION_EGRESADO_ID):
         return redirect('maestro:egresado_panel')
@@ -696,50 +1201,134 @@ def egresado_ingreso_dni(request: HttpRequest) -> HttpResponse:
         form = EgresadoDNForm(request.POST)
         if form.is_valid():
             nd = normalize_dni(form.cleaned_data['dni'])
-            if Egresado.objects.filter(dni=nd).exists():
+            resultado = resolver_o_crear_egresado_por_dni(nd)
+            if resultado.egresado:
+                egresado = resultado.egresado
                 request.session[SESSION_EGRESADO_DNI] = nd
-                return redirect('maestro:egresado_ingreso_apellido')
-            messages.error(request, 'No hay un egresado registrado con ese DNI.')
+                if resultado.creado:
+                    messages.info(
+                        request,
+                        'Hemos registrado sus datos. Active su cuenta para continuar.',
+                    )
+                elif not egresado.tiene_password_configurada:
+                    messages.info(request, 'Active su cuenta para continuar.')
+                else:
+                    messages.info(request, 'Ingrese su contraseña para continuar.')
+                return redirect(_redirect_tras_dni(egresado))
+            messages.error(request, resultado.error or 'No hay un egresado registrado con ese DNI.')
     else:
         form = EgresadoDNForm()
 
     return render(request, 'maestro/egresado_ingreso_dni.html', {'form': form})
 
 
-def egresado_ingreso_apellido(request: HttpRequest) -> HttpResponse:
+def egresado_activar_cuenta(request: HttpRequest) -> HttpResponse:
     if request.session.get(SESSION_EGRESADO_ID):
         return redirect('maestro:egresado_panel')
 
-    dni = request.session.get(SESSION_EGRESADO_DNI)
-    if not dni:
-        messages.warning(request, 'Primero ingrese su DNI.')
+    dni, egresado, egresado_eliminado = _egresado_desde_sesion_dni(request)
+    if not dni or not egresado:
+        if egresado_eliminado:
+            messages.error(request, 'No hay un egresado registrado con ese DNI.')
+        else:
+            messages.warning(request, 'Primero ingrese su DNI.')
         return redirect('maestro:egresado_ingreso_dni')
 
-    try:
-        egresado = Egresado.objects.get(dni=dni)
-    except Egresado.DoesNotExist:
-        request.session.pop(SESSION_EGRESADO_DNI, None)
-        messages.error(request, 'No hay un egresado registrado con ese DNI.')
-        return redirect('maestro:egresado_ingreso_dni')
+    if egresado.tiene_password_configurada:
+        return redirect('maestro:egresado_ingreso_password')
 
     if request.method == 'POST':
-        form = EgresadoApellidoForm(request.POST)
+        form = EgresadoActivacionApellidoForm(request.POST)
         if form.is_valid():
             if egresado.coincide_apellido_paterno(form.cleaned_data['apellido_paterno']):
-                request.session.cycle_key()
-                request.session[SESSION_EGRESADO_ID] = egresado.pk
-                request.session.pop(SESSION_EGRESADO_DNI, None)
-                messages.success(request, 'Bienvenido.')
-                return redirect('maestro:egresado_panel')
+                messages.success(request, 'Apellido verificado. Cree su contraseña para continuar.')
+                return render(
+                    request,
+                    'maestro/egresado_activar_password.html',
+                    {
+                        'form': EgresadoActivacionPasswordForm(),
+                        'dni_mostrado': dni,
+                    },
+                )
             messages.error(request, 'El apellido paterno no coincide con nuestros registros.')
     else:
-        form = EgresadoApellidoForm()
+        form = EgresadoActivacionApellidoForm()
 
     return render(
         request,
-        'maestro/egresado_ingreso_apellido.html',
+        'maestro/egresado_activar_cuenta.html',
         {'form': form, 'dni_mostrado': dni},
     )
+
+
+def egresado_activar_password(request: HttpRequest) -> HttpResponse:
+    if request.session.get(SESSION_EGRESADO_ID):
+        return redirect('maestro:egresado_panel')
+
+    dni, egresado, egresado_eliminado = _egresado_desde_sesion_dni(request)
+    if not dni or not egresado:
+        if egresado_eliminado:
+            messages.error(request, 'No hay un egresado registrado con ese DNI.')
+        else:
+            messages.warning(request, 'Primero ingrese su DNI.')
+        return redirect('maestro:egresado_ingreso_dni')
+
+    if egresado.tiene_password_configurada:
+        return redirect('maestro:egresado_ingreso_password')
+
+    if request.method != 'POST':
+        messages.warning(request, 'Primero verifique su apellido paterno.')
+        return redirect('maestro:egresado_activar_cuenta')
+
+    form = EgresadoActivacionPasswordForm(request.POST)
+    if form.is_valid():
+        egresado.set_password(form.cleaned_data['password1'])
+        _iniciar_sesion_egresado(request, egresado)
+        messages.success(request, 'Cuenta activada. Bienvenido.')
+        return redirect('maestro:egresado_panel')
+
+    return render(
+        request,
+        'maestro/egresado_activar_password.html',
+        {'form': form, 'dni_mostrado': dni},
+    )
+
+
+def egresado_ingreso_password(request: HttpRequest) -> HttpResponse:
+    if request.session.get(SESSION_EGRESADO_ID):
+        return redirect('maestro:egresado_panel')
+
+    dni, egresado, egresado_eliminado = _egresado_desde_sesion_dni(request)
+    if not dni or not egresado:
+        if egresado_eliminado:
+            messages.error(request, 'No hay un egresado registrado con ese DNI.')
+        else:
+            messages.warning(request, 'Primero ingrese su DNI.')
+        return redirect('maestro:egresado_ingreso_dni')
+
+    if not egresado.tiene_password_configurada:
+        return redirect('maestro:egresado_activar_cuenta')
+
+    if request.method == 'POST':
+        form = EgresadoIngresoPasswordForm(request.POST)
+        if form.is_valid():
+            if egresado.check_password(form.cleaned_data['password']):
+                _iniciar_sesion_egresado(request, egresado)
+                messages.success(request, 'Bienvenido.')
+                return redirect('maestro:egresado_panel')
+            messages.error(request, 'Contraseña incorrecta.')
+    else:
+        form = EgresadoIngresoPasswordForm()
+
+    return render(
+        request,
+        'maestro/egresado_ingreso_password.html',
+        {'form': form, 'dni_mostrado': dni},
+    )
+
+
+def egresado_ingreso_apellido(request: HttpRequest) -> HttpResponse:
+    return redirect('maestro:egresado_activar_cuenta')
 
 
 def egresado_logout(request: HttpRequest) -> HttpResponse:
@@ -763,6 +1352,99 @@ def _egresado_autenticado(request: HttpRequest) -> Optional[Egresado]:
     return egresado
 
 
+@gestor_login_required
+def gestor_auditoria_index(request: HttpRequest) -> HttpResponse:
+    from .utils import normalize_dni
+
+    encuesta_id = (request.GET.get('encuesta') or '').strip()
+    dni = normalize_dni((request.GET.get('dni') or '').strip())
+    tipo = (request.GET.get('tipo') or '').strip()
+    fecha_desde = (request.GET.get('desde') or '').strip()
+    fecha_hasta = (request.GET.get('hasta') or '').strip()
+
+    eventos = EventoAuditoriaEncuesta.objects.select_related(
+        'egresado',
+        'encuesta',
+        'respuesta_encuesta',
+    )
+    if encuesta_id.isdigit():
+        eventos = eventos.filter(encuesta_id=int(encuesta_id))
+    if dni:
+        eventos = eventos.filter(egresado__dni=dni)
+    if tipo in dict(EventoAuditoriaEncuesta.TIPO_CHOICES):
+        eventos = eventos.filter(tipo=tipo)
+    if fecha_desde:
+        eventos = eventos.filter(registrado_en__date__gte=fecha_desde)
+    if fecha_hasta:
+        eventos = eventos.filter(registrado_en__date__lte=fecha_hasta)
+
+    paginator = Paginator(eventos.order_by('-registrado_en', '-pk'), 25)
+    page = paginator.get_page(request.GET.get('page'))
+
+    respuestas_egresado = []
+    if dni:
+        respuestas_qs = RespuestaEncuesta.objects.filter(egresado__dni=dni)
+        if encuesta_id.isdigit():
+            respuestas_qs = respuestas_qs.filter(encuesta_id=int(encuesta_id))
+        respuestas_egresado = (
+            respuestas_qs.select_related('encuesta', 'egresado')
+            .prefetch_related(
+                Prefetch(
+                    'eventos_auditoria',
+                    queryset=EventoAuditoriaEncuesta.objects.order_by(
+                        '-registrado_en',
+                        '-pk',
+                    ),
+                    to_attr='eventos_ordenados',
+                ),
+            )
+            .order_by('-completada_en')
+        )
+
+    encuestas_publicadas = Encuesta.objects.filter(
+        estado=Encuesta.ESTADO_PUBLICADA,
+    ).order_by('titulo')
+
+    return render(
+        request,
+        'maestro/gestor_auditoria_index.html',
+        {
+            'dashboard_section': 'auditoria',
+            'page_obj': page,
+            'eventos': page.object_list,
+            'encuestas_publicadas': encuestas_publicadas,
+            'respuestas_egresado': respuestas_egresado,
+            'filtros': {
+                'encuesta': encuesta_id,
+                'dni': dni,
+                'tipo': tipo,
+                'desde': fecha_desde,
+                'hasta': fecha_hasta,
+            },
+        },
+    )
+
+
+@gestor_login_required
+def gestor_auditoria_detalle(request: HttpRequest, pk: int) -> HttpResponse:
+    evento = get_object_or_404(
+        EventoAuditoriaEncuesta.objects.select_related(
+            'egresado',
+            'encuesta',
+            'respuesta_encuesta',
+        ),
+        pk=pk,
+    )
+    return render(
+        request,
+        'maestro/gestor_auditoria_detalle.html',
+        {
+            'dashboard_section': 'auditoria',
+            'evento': evento,
+        },
+    )
+
+
 def egresado_panel(request: HttpRequest) -> HttpResponse:
     egresado = _egresado_autenticado(request)
     if not egresado:
@@ -781,21 +1463,47 @@ def egresado_perfil(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         'maestro/egresado_perfil.html',
-        {'egresado': egresado, 'dashboard_section': 'perfil'},
+        {
+            'egresado': egresado,
+            'dashboard_section': 'perfil',
+            'puede_descargar_constancia': puede_descargar_constancia(egresado),
+        },
     )
 
 
-def _encuestas_visibles_para_egresado(egresado: Egresado):
-    respuesta_subq = RespuestaEncuesta.objects.filter(
-        encuesta=OuterRef('pk'),
-        egresado=egresado,
+def egresado_constancia_descargar(request: HttpRequest) -> HttpResponse:
+    egresado = _egresado_autenticado(request)
+    if not egresado:
+        return redirect('maestro:egresado_ingreso_dni')
+    if not puede_descargar_constancia(egresado):
+        messages.error(
+            request,
+            'Debe completar todas sus encuestas pendientes antes de descargar la constancia.',
+        )
+        return redirect('maestro:egresado_perfil')
+
+    token = asegurar_constancia_token(egresado)
+    url_verificacion = request.build_absolute_uri(
+        reverse('maestro:constancia_publica', kwargs={'token': token})
     )
-    candidatas = (
-        Encuesta.objects.filter(estado=Encuesta.ESTADO_PUBLICADA)
-        .annotate(ya_respondio=Exists(respuesta_subq))
-        .order_by('-actualizado_en')
+    pdf_bytes = generar_constancia_pdf(contexto_constancia(egresado), url_verificacion)
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="constancia-{egresado.dni}.pdf"'
+    return response
+
+
+def constancia_publica(request: HttpRequest, token: str) -> HttpResponse:
+    egresado = get_object_or_404(Egresado, constancia_token=token)
+    vigente = puede_descargar_constancia(egresado)
+    return render(
+        request,
+        'maestro/constancia_publica.html',
+        {
+            'egresado': egresado,
+            'contexto': contexto_constancia(egresado),
+            'vigente': vigente,
+        },
     )
-    return [e for e in candidatas if e.visible_para_egresado(egresado)]
 
 
 def _items_pregunta_respuesta(
@@ -804,7 +1512,9 @@ def _items_pregunta_respuesta(
     errores_pregunta: dict,
     post_data,
     *,
+    egresado: Egresado,
     solo_lectura: bool,
+    modo_edicion: bool = False,
 ) -> list:
     items = []
     for pregunta in preguntas:
@@ -814,11 +1524,30 @@ def _items_pregunta_respuesta(
             'error': errores_pregunta.get(f'pregunta_{pregunta.pk}'),
             'saved': saved,
         }
+        if (
+            pregunta.tipo == Pregunta.TIPO_SELECCION_MULTIPLE_CURSOS
+            and not solo_lectura
+        ):
+            opciones_cursos, sql_disponible = opciones_cursos_para_codigo(
+                egresado.codigo
+            )
+            item['cursos_opciones'] = opciones_cursos
+            item['cursos_sql_disponible'] = sql_disponible
+            item['cursos_solo_ninguno'] = len(opciones_cursos) == 1
+            if post_data:
+                prefijo = f'pregunta_{pregunta.pk}_curso_'
+                item['post_cursos_claves'] = [
+                    key[len(prefijo):]
+                    for key in post_data.keys()
+                    if key.startswith(prefijo) and post_data.get(key)
+                ]
+            elif modo_edicion and saved and saved.get('tipo') == 'cursos_multiple':
+                item['post_cursos_claves'] = saved.get('claves', [])
         if pregunta.tipo == Pregunta.TIPO_MATRIZ_SELECCION:
             seleccion_por_fila = {}
             if saved and saved.get('tipo') == 'matriz':
                 for fila_id, celda in saved.get('celdas', {}).items():
-                    seleccion_por_fila[fila_id] = celda.get('opcion_id')
+                    seleccion_por_fila[int(fila_id)] = celda.get('opcion_id')
             if post_data and not solo_lectura:
                 for fila in pregunta.filas_matriz.all():
                     raw = (post_data.get(f'matriz_{fila.pk}') or '').strip()
@@ -839,12 +1568,27 @@ def _items_pregunta_respuesta(
                     for opcion in pregunta.opciones.all()
                     if post_data.get(f'pregunta_{pregunta.pk}_{opcion.pk}')
                 ]
+        elif modo_edicion and saved and not solo_lectura:
+            if saved.get('tipo') == 'unica':
+                item['post_valor'] = str(saved.get('opcion_id', ''))
+            elif saved.get('tipo') in ('texto', 'entero', 'decimal'):
+                item['post_valor'] = saved.get('valor', '')
+            elif saved.get('tipo') == 'multiple':
+                item['post_check_ids'] = saved.get('opcion_ids', [])
         items.append(item)
     return items
 
 
 def _get_encuesta_egresado(pk: int, egresado: Egresado) -> Encuesta:
-    encuesta = get_object_or_404(Encuesta, pk=pk, estado=Encuesta.ESTADO_PUBLICADA)
+    encuesta = get_object_or_404(Encuesta, pk=pk)
+    respondio = RespuestaEncuesta.objects.filter(
+        encuesta=encuesta,
+        egresado=egresado,
+    ).exists()
+    if respondio and encuesta.estado != Encuesta.ESTADO_PUBLICADA:
+        return encuesta
+    if encuesta.estado != Encuesta.ESTADO_PUBLICADA:
+        raise Http404('Encuesta no disponible.')
     if not encuesta.visible_para_egresado(egresado):
         raise Http404('Encuesta no disponible.')
     return encuesta
@@ -855,7 +1599,13 @@ def egresado_encuestas_lista(request: HttpRequest) -> HttpResponse:
     if not egresado:
         return redirect('maestro:egresado_ingreso_dni')
 
-    encuestas = _encuestas_visibles_para_egresado(egresado)
+    encuestas = encuestas_visibles_para_egresado(egresado)
+    encuestas_editables_ids = [
+        encuesta.pk
+        for encuesta in encuestas
+        if puede_editar_respuesta(encuesta, egresado)
+    ]
+    encuestas_reenvio_pendientes_ids = ids_reenvio_pendiente_para_egresado(egresado)
     return render(
         request,
         'maestro/egresado_encuestas_lista.html',
@@ -863,6 +1613,8 @@ def egresado_encuestas_lista(request: HttpRequest) -> HttpResponse:
             'egresado': egresado,
             'dashboard_section': 'encuestas',
             'encuestas': encuestas,
+            'encuestas_editables_ids': encuestas_editables_ids,
+            'encuestas_reenvio_pendientes_ids': encuestas_reenvio_pendientes_ids,
         },
     )
 
@@ -893,18 +1645,51 @@ def egresado_encuesta_responder(request: HttpRequest, pk: int) -> HttpResponse:
     reglas_json = reglas_a_json(reglas)
 
     errores_pregunta: dict = {}
-    solo_lectura = respuesta_guardada is not None
+    modo_reenvio = tiene_reenvio_pendiente(encuesta, egresado)
+    modo_edicion = (
+        bool(respuesta_guardada)
+        and not modo_reenvio
+        and puede_editar_respuesta(encuesta, egresado)
+    )
+    solo_lectura = respuesta_guardada is not None and not modo_edicion and not modo_reenvio
 
     if request.method == 'POST' and not solo_lectura:
-        respuesta_guardada, errores_pregunta = validar_y_guardar_respuestas(
-            encuesta,
-            egresado,
-            request.POST,
+        if modo_reenvio and respuesta_guardada:
+            respuesta_guardada, errores_pregunta = validar_y_reenviar_respuestas(
+                encuesta,
+                egresado,
+                request.POST,
+                respuesta_guardada,
+            )
+            if respuesta_guardada and not errores_pregunta:
+                messages.success(request, 'Encuesta reenviada correctamente.')
+                return redirect('maestro:egresado_encuesta_responder', pk=encuesta.pk)
+        elif modo_edicion and respuesta_guardada:
+            respuesta_guardada, errores_pregunta = validar_y_actualizar_respuestas(
+                encuesta,
+                egresado,
+                request.POST,
+                respuesta_guardada,
+            )
+            if respuesta_guardada and not errores_pregunta:
+                messages.success(request, 'Respuestas actualizadas correctamente.')
+                return redirect('maestro:egresado_encuesta_responder', pk=encuesta.pk)
+        else:
+            respuesta_guardada, errores_pregunta = validar_y_guardar_respuestas(
+                encuesta,
+                egresado,
+                request.POST,
+            )
+            if respuesta_guardada:
+                messages.success(request, 'Encuesta enviada correctamente.')
+                return redirect('maestro:egresado_encuesta_responder', pk=encuesta.pk)
+        modo_reenvio = tiene_reenvio_pendiente(encuesta, egresado)
+        modo_edicion = (
+            bool(respuesta_guardada)
+            and not modo_reenvio
+            and puede_editar_respuesta(encuesta, egresado)
         )
-        if respuesta_guardada:
-            messages.success(request, 'Encuesta enviada correctamente.')
-            return redirect('maestro:egresado_encuesta_responder', pk=encuesta.pk)
-        solo_lectura = False
+        solo_lectura = respuesta_guardada is not None and not modo_edicion and not modo_reenvio
 
     respuestas_mapa = {}
     if respuesta_guardada:
@@ -915,7 +1700,9 @@ def egresado_encuesta_responder(request: HttpRequest, pk: int) -> HttpResponse:
         respuestas_mapa,
         errores_pregunta,
         request.POST if errores_pregunta else None,
+        egresado=egresado,
         solo_lectura=solo_lectura,
+        modo_edicion=modo_edicion or modo_reenvio,
     )
 
     return render(
@@ -927,6 +1714,8 @@ def egresado_encuesta_responder(request: HttpRequest, pk: int) -> HttpResponse:
             'encuesta': encuesta,
             'preguntas_items': preguntas_items,
             'solo_lectura': solo_lectura,
+            'modo_edicion': modo_edicion,
+            'modo_reenvio': modo_reenvio,
             'respuesta_guardada': respuesta_guardada,
             'reglas_json': reglas_json,
         },
@@ -941,7 +1730,9 @@ def egresado_perfil_editar(request: HttpRequest) -> HttpResponse:
     if request.method == 'POST':
         form = EgresadoPerfilForm(request.POST, instance=egresado)
         if form.is_valid():
-            form.save()
+            egresado_guardado = form.save(commit=False)
+            egresado_guardado.datos_actualizados_en = timezone.now()
+            egresado_guardado.save()
             messages.success(request, 'Perfil actualizado correctamente.')
             return redirect('maestro:egresado_perfil')
     else:
@@ -956,3 +1747,237 @@ def egresado_perfil_editar(request: HttpRequest) -> HttpResponse:
             'dashboard_section': 'perfil',
         },
     )
+
+
+def _criterios_reenvio_desde_form(form: ReenvioEncuestaCriteriosForm) -> CriteriosReenvioEncuesta:
+    data = form.cleaned_data
+    return CriteriosReenvioEncuesta(
+        escuela=data.get('escuela') or '',
+        carreras_pregrado=tuple(data.get('carreras_pregrado') or ()),
+        tipo_posgrado=data.get('tipo_posgrado') or '',
+        programas_posgrado=tuple(data.get('programas_posgrado') or ()),
+    )
+
+
+@gestor_login_required
+def gestor_bolsa_laboral_lista(request: HttpRequest) -> HttpResponse:
+    publicaciones = PublicacionBolsaLaboral.objects.order_by('-actualizado_en')
+    return render(
+        request,
+        'maestro/gestor_bolsa_laboral_lista.html',
+        {
+            'dashboard_section': 'bolsa_laboral',
+            'publicaciones': publicaciones,
+        },
+    )
+
+
+@gestor_login_required
+def gestor_bolsa_laboral_crear(request: HttpRequest) -> HttpResponse:
+    if request.method == 'POST':
+        form = PublicacionBolsaLaboralForm(request.POST, request.FILES)
+        if form.is_valid():
+            publicacion = form.save(commit=False)
+            publicacion.creado_por = request.user
+            publicacion.save()
+            messages.success(request, 'Publicación creada.')
+            return redirect('maestro:gestor_bolsa_laboral_editar', pk=publicacion.pk)
+    else:
+        form = PublicacionBolsaLaboralForm()
+
+    return render(
+        request,
+        'maestro/gestor_bolsa_laboral_form.html',
+        {
+            'dashboard_section': 'bolsa_laboral',
+            'form': form,
+            'es_edicion': False,
+        },
+    )
+
+
+@gestor_login_required
+def gestor_bolsa_laboral_editar(request: HttpRequest, pk: int) -> HttpResponse:
+    publicacion = get_object_or_404(PublicacionBolsaLaboral, pk=pk)
+    if request.method == 'POST':
+        form = PublicacionBolsaLaboralForm(
+            request.POST,
+            request.FILES,
+            instance=publicacion,
+        )
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Publicación actualizada.')
+            return redirect('maestro:gestor_bolsa_laboral_lista')
+    else:
+        form = PublicacionBolsaLaboralForm(instance=publicacion)
+
+    return render(
+        request,
+        'maestro/gestor_bolsa_laboral_form.html',
+        {
+            'dashboard_section': 'bolsa_laboral',
+            'form': form,
+            'publicacion': publicacion,
+            'es_edicion': True,
+        },
+    )
+
+
+@gestor_login_required
+@require_POST
+def gestor_bolsa_laboral_publicar(request: HttpRequest, pk: int) -> HttpResponse:
+    publicacion = get_object_or_404(PublicacionBolsaLaboral, pk=pk)
+    publicacion.estado = PublicacionBolsaLaboral.ESTADO_PUBLICADA
+    publicacion.save(update_fields=['estado', 'actualizado_en'])
+    messages.success(request, 'Publicación publicada en bolsa laboral.')
+    return redirect('maestro:gestor_bolsa_laboral_lista')
+
+
+@gestor_login_required
+@require_POST
+def gestor_bolsa_laboral_eliminar(request: HttpRequest, pk: int) -> HttpResponse:
+    publicacion = get_object_or_404(PublicacionBolsaLaboral, pk=pk)
+    publicacion.delete()
+    messages.success(request, 'Publicación eliminada.')
+    return redirect('maestro:gestor_bolsa_laboral_lista')
+
+
+def egresado_bolsa_laboral_lista(request: HttpRequest) -> HttpResponse:
+    egresado = _egresado_autenticado(request)
+    if not egresado:
+        return redirect('maestro:egresado_ingreso_dni')
+
+    al_dia = puede_ver_bolsa_laboral(egresado)
+    return render(
+        request,
+        'maestro/egresado_bolsa_laboral_lista.html',
+        {
+            'egresado': egresado,
+            'dashboard_section': 'bolsa_laboral',
+            'al_dia': al_dia,
+            'encuestas_pendientes': encuestas_pendientes_para_egresado(egresado) if not al_dia else [],
+            'publicaciones': publicaciones_visibles() if al_dia else [],
+        },
+    )
+
+
+def egresado_bolsa_laboral_detalle(request: HttpRequest, pk: int) -> HttpResponse:
+    egresado = _egresado_autenticado(request)
+    if not egresado:
+        return redirect('maestro:egresado_ingreso_dni')
+
+    if not puede_ver_bolsa_laboral(egresado):
+        messages.error(
+            request,
+            'Complete sus encuestas pendientes para acceder a la bolsa laboral.',
+        )
+        return redirect('maestro:egresado_bolsa_laboral_lista')
+
+    publicacion = get_object_or_404(
+        PublicacionBolsaLaboral,
+        pk=pk,
+        estado=PublicacionBolsaLaboral.ESTADO_PUBLICADA,
+    )
+    return render(
+        request,
+        'maestro/egresado_bolsa_laboral_detalle.html',
+        {
+            'egresado': egresado,
+            'dashboard_section': 'bolsa_laboral',
+            'publicacion': publicacion,
+        },
+    )
+
+
+@gestor_login_required
+def gestor_encuesta_reenvio(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    if encuesta.estado != Encuesta.ESTADO_PUBLICADA:
+        messages.error(request, 'Solo puede gestionar reenvíos en encuestas publicadas.')
+        return redirect('maestro:gestor_encuesta_detalle', pk=encuesta.pk)
+
+    form = ReenvioEncuestaCriteriosForm()
+    preview_count = None
+    if request.method == 'POST' and request.POST.get('accion') == 'preview':
+        form = ReenvioEncuestaCriteriosForm(request.POST)
+        if form.is_valid():
+            criterios = _criterios_reenvio_desde_form(form)
+            preview_count = len(egresados_para_reenvio_por_criterios(encuesta, criterios))
+    elif request.method == 'POST' and request.POST.get('accion') == 'aplicar':
+        form = ReenvioEncuestaCriteriosForm(request.POST)
+        if form.is_valid():
+            criterios = _criterios_reenvio_desde_form(form)
+            egresados = egresados_para_reenvio_por_criterios(encuesta, criterios)
+            creadas = crear_obligaciones_reenvio(
+                encuesta,
+                egresados,
+                origen=ObligacionReenvioEncuesta.ORIGEN_CRITERIO,
+                gestor=request.user,
+            )
+            messages.success(
+                request,
+                f'Se registraron {creadas} obligación(es) de reenvío por criterios.',
+            )
+            return redirect('maestro:gestor_encuesta_reenvio', pk=encuesta.pk)
+
+    obligaciones = obligaciones_activas_para_encuesta(encuesta)
+    return render(
+        request,
+        'maestro/gestor_encuesta_reenvio.html',
+        {
+            'dashboard_section': 'encuestas',
+            'encuesta': encuesta,
+            'form': form,
+            'preview_count': preview_count,
+            'obligaciones': obligaciones,
+            'programas_posgrado_json': _programas_posgrado_json(),
+            'grupos_pregrado_json': _grupos_pregrado_json(),
+            'grupos_pregrado': grupos_pregrado_para_ui(),
+        },
+    )
+
+
+@gestor_login_required
+@require_POST
+def gestor_encuesta_reenvio_cancelar(request: HttpRequest, pk: int, obligacion_pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    obligacion = get_object_or_404(
+        ObligacionReenvioEncuesta,
+        pk=obligacion_pk,
+        encuesta=encuesta,
+        activa=True,
+        cumplida_en__isnull=True,
+    )
+    cancelar_obligacion(obligacion.pk)
+    messages.success(request, f'Reenvío cancelado para {obligacion.egresado.dni}.')
+    return redirect('maestro:gestor_encuesta_reenvio', pk=encuesta.pk)
+
+
+@gestor_login_required
+@require_POST
+def gestor_encuesta_reporte_completados_reenvio(request: HttpRequest, pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk)
+    if encuesta.estado != Encuesta.ESTADO_PUBLICADA:
+        messages.error(request, 'La encuesta debe estar publicada.')
+        return redirect('maestro:gestor_encuesta_detalle', pk=encuesta.pk)
+
+    egresado_ids = [int(value) for value in request.POST.getlist('egresado_ids') if value.isdigit()]
+    if not egresado_ids:
+        messages.error(request, 'Seleccione al menos un egresado.')
+        return redirect('maestro:gestor_encuesta_reporte_completados', pk=encuesta.pk)
+
+    egresados = list(
+        Egresado.objects.filter(pk__in=egresado_ids).order_by('apellido_paterno', 'dni')
+    )
+    creadas = crear_obligaciones_reenvio(
+        encuesta,
+        egresados,
+        origen=ObligacionReenvioEncuesta.ORIGEN_MANUAL,
+        gestor=request.user,
+    )
+    messages.success(
+        request,
+        f'Se registraron {creadas} obligación(es) de reenvío manual.',
+    )
+    return redirect('maestro:gestor_encuesta_reporte_completados', pk=encuesta.pk)

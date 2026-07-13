@@ -255,6 +255,16 @@
     color: #065f46;
 }
 
+.encuesta-badge--edicion {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.auditoria-diff-table td {
+    vertical-align: top;
+    white-space: pre-wrap;
+}
+
 .encuesta-alcance-fieldset {
     border: none;
     margin: 0 0 1.25rem;
@@ -300,6 +310,66 @@
     background: #ecfdf5;
     color: #047857;
     border: 1px solid #a7f3d0;
+}
+
+.encuesta-multiselect {
+    width: 100%;
+    min-height: 12rem;
+    padding: 0.35rem 0.5rem;
+}
+
+.encuesta-multiselect-hint {
+    margin-top: 0.35rem;
+    font-size: 0.875rem;
+    color: #64748b;
+}
+
+.encuesta-grupos-pregrado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.encuesta-grupos-pregrado__label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+.encuesta-grupos-pregrado__hint {
+    margin: 0 0 0.5rem;
+    font-size: 0.8125rem;
+    color: #64748b;
+}
+
+.encuesta-grupo-btn__count {
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+.encuesta-grupo-btn--clear {
+    margin-left: auto;
+}
+
+.encuesta-tipo-posgrado-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-bottom: 1rem;
+}
+
+.encuesta-programas-label {
+    margin-top: 0.5rem;
+}
+
+.encuesta-audiencia-resumen {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    background: #f8fafc;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
 }
 
 .encuesta-escuela-field {

@@ -1,6 +1,8 @@
-"""Catálogo oficial de escuelas profesionales UNHEVAL."""
+"""Catálogo de escuelas de pregrado UNHEVAL (MySQL con fallback estático)."""
 
 from typing import Dict, List, Optional, Tuple
+
+from django.db import DatabaseError
 
 EscuelaCatalogo = Tuple[str, str]
 
@@ -34,23 +36,72 @@ ESCUELAS_CATALOGO: List[EscuelaCatalogo] = [
     ('P27', 'PSICOLOGÍA'),
 ]
 
-_NOMBRES_VALIDOS = {nombre for _, nombre in ESCUELAS_CATALOGO}
+_NOMBRES_ESTATICOS = {nombre for _, nombre in ESCUELAS_CATALOGO}
 _CODIGO_A_NOMBRE: Dict[str, str] = dict(ESCUELAS_CATALOGO)
+
+GRUPO_ICACIT = 'icacit'
+GRUPO_CONEAU = 'coneau'
+
+CARRERAS_ICACIT: List[str] = [
+    'INGENIERÍA AGROINDUSTRIAL',
+    'INGENIERÍA AGRONÓMICA',
+    'INGENIERÍA INDUSTRIAL',
+    'INGENIERÍA CIVIL',
+    'ARQUITECTURA',
+]
+
+_ICACIT_SET = set(CARRERAS_ICACIT)
+CARRERAS_CONEAU: List[str] = [
+    nombre for _, nombre in ESCUELAS_CATALOGO if nombre not in _ICACIT_SET
+]
+
+
+def _programas_pregrado_bd():
+    from .models import ProgramaAcademico
+
+    return ProgramaAcademico.objects.filter(
+        nivel=ProgramaAcademico.NIVEL_PREGRADO,
+        activo=True,
+    ).order_by('orden', 'nombre')
+
+
+def _usa_catalogo_bd() -> bool:
+    from .models import ProgramaAcademico
+
+    try:
+        return ProgramaAcademico.objects.filter(
+            nivel=ProgramaAcademico.NIVEL_PREGRADO,
+            activo=True,
+        ).exists()
+    except DatabaseError:
+        return False
+
+
+def listar_nombres_escuelas() -> List[str]:
+    if _usa_catalogo_bd():
+        return list(_programas_pregrado_bd().values_list('nombre', flat=True))
+    return [nombre for _, nombre in ESCUELAS_CATALOGO]
+
+
+def _nombres_validos() -> set[str]:
+    return set(listar_nombres_escuelas())
+
+
+def choices_carreras_pregrado() -> List[Tuple[str, str]]:
+    if _usa_catalogo_bd():
+        return [(p.nombre, p.nombre) for p in _programas_pregrado_bd()]
+    return [(nombre, f'{codigo} — {nombre}') for codigo, nombre in ESCUELAS_CATALOGO]
 
 
 def choices_escuelas_formulario() -> List[Tuple[str, str]]:
     return [
         ('', '— Seleccione una escuela —'),
-        *[(nombre, f'{codigo} — {nombre}') for codigo, nombre in ESCUELAS_CATALOGO],
+        *choices_carreras_pregrado(),
     ]
 
 
-def listar_nombres_escuelas() -> List[str]:
-    return [nombre for _, nombre in ESCUELAS_CATALOGO]
-
-
 def escuela_es_valida(value: str) -> bool:
-    return (value or '').strip() in _NOMBRES_VALIDOS
+    return (value or '').strip() in _nombres_validos()
 
 
 def resolver_nombre_escuela(value: str) -> Optional[str]:
@@ -58,7 +109,35 @@ def resolver_nombre_escuela(value: str) -> Optional[str]:
     texto = (value or '').strip()
     if not texto:
         return None
-    if texto in _NOMBRES_VALIDOS:
+    if texto in _nombres_validos():
         return texto
-    codigo = texto.upper()
-    return _CODIGO_A_NOMBRE.get(codigo)
+    if not _usa_catalogo_bd():
+        codigo = texto.upper()
+        return _CODIGO_A_NOMBRE.get(codigo)
+    return None
+
+
+def _carreras_coneau() -> List[str]:
+    nombres = listar_nombres_escuelas()
+    return [nombre for nombre in nombres if nombre not in _ICACIT_SET]
+
+
+def obtener_grupos_pregrado() -> List[Tuple[str, str, List[str]]]:
+    return [
+        (GRUPO_ICACIT, 'ICACIT', [c for c in CARRERAS_ICACIT if c in _nombres_validos()]),
+        (GRUPO_CONEAU, 'CONEAU', _carreras_coneau()),
+    ]
+
+
+def carreras_por_grupo_pregrado(grupo: str) -> List[str]:
+    for clave, _, carreras in obtener_grupos_pregrado():
+        if clave == grupo:
+            return list(carreras)
+    return []
+
+
+def grupos_pregrado_para_ui() -> List[Tuple[str, str, int]]:
+    return [
+        (clave, etiqueta, len(carreras))
+        for clave, etiqueta, carreras in obtener_grupos_pregrado()
+    ]

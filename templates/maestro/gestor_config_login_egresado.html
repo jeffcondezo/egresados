@@ -1,0 +1,69 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Configuración login egresados{% endblock %}
+{% block dashboard_heading %}Configuración de login de egresados{% endblock %}
+{% block dashboard_subtitle %}Defina qué situaciones de alumno (Id_Sit_Alum) se aceptan al validar un DNI en SQL Server.{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_panel' %}">Inicio</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Configuración</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Situaciones permitidas</h3>
+            <p class="egresado-card__text">
+                Cuando un egresado ingresa su DNI y no existe en el sistema local, se consulta
+                <code>dbo.Persona</code> y <code>dbo.alumnos_unheval</code> en SQL Server.
+                Solo se permite el acceso si <code>Id_Sit_Alum</code> coincide con alguna de las situaciones seleccionadas.
+            </p>
+            {% if config.actualizado_en %}
+            <p class="egresado-card__text">Última actualización: {{ config.actualizado_en|date:"d/m/Y H:i" }}</p>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not sql_disponible %}
+    <div class="egresado-message egresado-message--error">
+        No se pudo cargar el catálogo desde SQL Server. Puede editar la lista manualmente.
+    </div>
+    {% endif %}
+
+    <form method="post" class="egresado-form" novalidate>
+        {% csrf_token %}
+
+        {% if form.situaciones_alumno_permitidas %}
+        <div class="egresado-form__field egresado-form__field--wide">
+            <label class="egresado-form__label">{{ form.situaciones_alumno_permitidas.label }}</label>
+            {{ form.situaciones_alumno_permitidas }}
+            {% if form.situaciones_alumno_permitidas.help_text %}
+            <p class="egresado-card__text">{{ form.situaciones_alumno_permitidas.help_text }}</p>
+            {% endif %}
+            {% if form.situaciones_alumno_permitidas.errors %}
+            <div class="egresado-form__error">{{ form.situaciones_alumno_permitidas.errors.0 }}</div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if form.situaciones_manuales %}
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="{{ form.situaciones_manuales.id_for_label }}">{{ form.situaciones_manuales.label }}</label>
+            {{ form.situaciones_manuales }}
+            {% if form.situaciones_manuales.help_text %}
+            <p class="egresado-card__text">{{ form.situaciones_manuales.help_text }}</p>
+            {% endif %}
+            {% if form.situaciones_manuales.errors %}
+            <div class="egresado-form__error">{{ form.situaciones_manuales.errors.0 }}</div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar configuración</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_panel' %}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}
