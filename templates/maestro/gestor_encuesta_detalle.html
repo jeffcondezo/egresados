@@ -40,6 +40,18 @@ Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ en
             {% if encuesta.es_editable %}
             <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">Editar</a>
             {% endif %}
+            {% if encuesta.estado == 'publicada' and not user.acceso_restringido_escuela %}
+            <form method="post" action="{% url 'maestro:gestor_encuesta_despublicar' encuesta.pk %}" class="encuesta-inline-form">
+                {% csrf_token %}
+                <button
+                    type="submit"
+                    class="egresado-btn egresado-btn--ghost egresado-btn--danger"
+                    onclick="return confirm('¿Despublicar esta encuesta? Volverá a borrador y dejará de aparecer a los egresados que aún no la hayan respondido.');"
+                >
+                    Despublicar
+                </button>
+            </form>
+            {% endif %}
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Reporte</a>
             {% if encuesta.estado == 'publicada' %}
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reenvio' encuesta.pk %}">Reenvío obligatorio</a>
@@ -66,9 +78,13 @@ Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ en
 {% endif %}
 
 {% if preguntas %}
-<section class="egresado-grid encuesta-detalle-preguntas">
+<section class="egresado-grid encuesta-detalle-preguntas encuesta-visibilidad-root">
     {% for pregunta in preguntas %}
-    <article class="egresado-card egresado-card--wide encuesta-preview-card">
+    <article
+        class="egresado-card egresado-card--wide encuesta-preview-card encuesta-respuesta-card{% if pregunta.pk in preguntas_condicionales_ids %} encuesta-respuesta-card--oculta{% endif %}"
+        data-pregunta-id="{{ pregunta.pk }}"
+        {% if pregunta.pk in preguntas_condicionales_ids %}hidden{% endif %}
+    >
         <div class="egresado-card__header">
             <div>
                 <p class="egresado-hero__eyebrow">Pregunta {{ pregunta.orden }}</p>
@@ -80,7 +96,11 @@ Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ en
             {% if pregunta.tipo == 'seleccion_unica' %}
             {% with opciones=pregunta.opciones.all %}
             {% if opciones %}
-            <select class="egresado-form__select encuesta-preview-select" aria-label="Vista previa de lista desplegable">
+            <select
+                class="egresado-form__select encuesta-preview-select encuesta-disparador-select"
+                name="pregunta_{{ pregunta.pk }}"
+                aria-label="Vista previa de lista desplegable"
+            >
                 <option value="" selected>Seleccione una opción</option>
                 {% for opcion in opciones %}
                 <option value="{{ opcion.pk }}">{{ opcion.texto }}</option>
@@ -156,6 +176,8 @@ Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ en
     </article>
     {% endfor %}
 </section>
+{{ reglas_json|json_script:"reglas-visibilidad-data" }}
+<script src="{% static 'maestro/js/encuesta-respuesta-condicional.js' %}?v=3"></script>
 {% else %}
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-empty-state">

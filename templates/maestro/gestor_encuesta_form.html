@@ -39,6 +39,23 @@
                 {% if form.descripcion.errors %}<div class="egresado-form__error">{{ form.descripcion.errors.0 }}</div>{% endif %}
             </div>
             {% include "maestro/partials/encuesta_audiencia_fields.html" %}
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="encuesta-preview-check">
+                    {{ form.es_obligatoria }}
+                    {{ form.es_obligatoria.label }}
+                </label>
+                <p class="egresado-card__text">
+                    Si está marcada, el egresado debe completarla antes de usar la bolsa laboral o descargar la constancia.
+                </p>
+                {% if form.es_obligatoria.errors %}<div class="egresado-form__error">{{ form.es_obligatoria.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="encuesta-preview-check">
+                    {{ form.permite_edicion_egresado }}
+                    {{ form.permite_edicion_egresado.label }}
+                </label>
+                {% if form.permite_edicion_egresado.errors %}<div class="egresado-form__error">{{ form.permite_edicion_egresado.errors.0 }}</div>{% endif %}
+            </div>
         </div>
 
         <div class="egresado-form__actions">

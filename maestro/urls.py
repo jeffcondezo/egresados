@@ -14,6 +14,16 @@ urlpatterns = [
     path('gestores/logout/', views.GestorLogoutView.as_view(), name='gestor_logout'),
     path('gestores/panel/', views.gestor_panel, name='gestor_panel'),
     path(
+        'gestores/indicadores/',
+        views.gestor_indicadores_cobertura,
+        name='gestor_indicadores_cobertura',
+    ),
+    path(
+        'gestores/indicadores/excel/',
+        views.gestor_indicadores_cobertura_excel,
+        name='gestor_indicadores_cobertura_excel',
+    ),
+    path(
         'gestores/configuracion/login-egresado/',
         views.gestor_config_login_egresado,
         name='gestor_config_login_egresado',
@@ -29,9 +39,44 @@ urlpatterns = [
         name='gestor_egresados_usuarios',
     ),
     path(
+        'gestores/usuarios-egresados/excel/',
+        views.gestor_egresados_usuarios_excel,
+        name='gestor_egresados_usuarios_excel',
+    ),
+    path(
+        'gestores/usuarios-egresados/completar-claves-sql/',
+        views.gestor_egresados_completar_claves_sql,
+        name='gestor_egresados_completar_claves_sql',
+    ),
+    path(
+        'gestores/usuarios-egresados/nuevo/',
+        views.gestor_egresado_crear,
+        name='gestor_egresado_crear',
+    ),
+    path(
+        'gestores/usuarios-egresados/<int:pk>/editar/',
+        views.gestor_egresado_editar,
+        name='gestor_egresado_editar',
+    ),
+    path(
         'gestores/usuarios-egresados/<int:pk>/password/',
         views.gestor_egresado_reset_password,
         name='gestor_egresado_reset_password',
+    ),
+    path(
+        'gestores/usuarios-escuela/',
+        views.gestor_usuarios_escuela_lista,
+        name='gestor_usuarios_escuela_lista',
+    ),
+    path(
+        'gestores/usuarios-escuela/nuevo/',
+        views.gestor_usuario_escuela_crear,
+        name='gestor_usuario_escuela_crear',
+    ),
+    path(
+        'gestores/usuarios-escuela/<int:pk>/editar/',
+        views.gestor_usuario_escuela_editar,
+        name='gestor_usuario_escuela_editar',
     ),
     path('gestores/alumnos/', views.gestor_consulta_alumnos, name='gestor_consulta_alumnos'),
     path('gestores/reportes/', views.gestor_reportes_index, name='gestor_reportes_index'),
@@ -80,6 +125,11 @@ urlpatterns = [
         'gestores/encuestas/<int:pk>/publicar/',
         views.gestor_encuesta_publicar,
         name='gestor_encuesta_publicar',
+    ),
+    path(
+        'gestores/encuestas/<int:pk>/despublicar/',
+        views.gestor_encuesta_despublicar,
+        name='gestor_encuesta_despublicar',
     ),
     path(
         'gestores/encuestas/<int:pk>/reglas/',

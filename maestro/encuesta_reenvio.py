@@ -61,27 +61,35 @@ def encuesta_es_pendiente_para_egresado(encuesta: Encuesta, egresado: Egresado) 
 
 
 def _cumple_criterios_reenvio(egresado: Egresado, criterios: CriteriosReenvioEncuesta) -> bool:
-    if criterios.escuela:
-        if normalizar_escuela(egresado.escuela) != normalizar_escuela(criterios.escuela):
-            return False
+    perfiles = egresado.perfiles_academicos()
 
-    if criterios.carreras_pregrado:
-        if egresado.nivel_academico != Egresado.NIVEL_ACADEMICO_PREGRADO:
-            return False
-        escuela_egresado = normalizar_escuela(egresado.escuela)
-        carreras_norm = {normalizar_escuela(c) for c in criterios.carreras_pregrado}
-        if not escuela_egresado or escuela_egresado not in carreras_norm:
-            return False
+    def perfil_cumple(perfil: dict) -> bool:
+        if criterios.escuela:
+            if normalizar_escuela(perfil.get('escuela') or '') != normalizar_escuela(criterios.escuela):
+                return False
 
-    if criterios.tipo_posgrado or criterios.programas_posgrado:
-        if egresado.nivel_academico != Egresado.NIVEL_ACADEMICO_POSGRADO:
-            return False
-        if criterios.tipo_posgrado and egresado.tipo_posgrado != criterios.tipo_posgrado:
-            return False
-        if criterios.programas_posgrado and egresado.programa_posgrado not in criterios.programas_posgrado:
-            return False
+        if criterios.carreras_pregrado:
+            if perfil.get('nivel_academico') != Egresado.NIVEL_ACADEMICO_PREGRADO:
+                return False
+            escuela_egresado = normalizar_escuela(perfil.get('escuela') or '')
+            carreras_norm = {normalizar_escuela(c) for c in criterios.carreras_pregrado}
+            if not escuela_egresado or escuela_egresado not in carreras_norm:
+                return False
 
-    return True
+        if criterios.tipo_posgrado or criterios.programas_posgrado:
+            if perfil.get('nivel_academico') != Egresado.NIVEL_ACADEMICO_POSGRADO:
+                return False
+            if criterios.tipo_posgrado and perfil.get('tipo_posgrado') != criterios.tipo_posgrado:
+                return False
+            if (
+                criterios.programas_posgrado
+                and perfil.get('programa_posgrado') not in criterios.programas_posgrado
+            ):
+                return False
+
+        return True
+
+    return any(perfil_cumple(perfil) for perfil in perfiles)
 
 
 def egresados_para_reenvio_por_criterios(

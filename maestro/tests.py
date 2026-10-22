@@ -32,8 +32,9 @@ from .models import (
     ObligacionReenvioEncuesta,
     OpcionPregunta,
     Pregunta,
+    ProgramaAcademico,
     PublicacionBolsaLaboral,
-    ReglaOcultacionPregunta,
+    ReglaVisibilidadPregunta,
     RespuestaEncuesta,
     RespuestaMatriz,
     RespuestaPregunta,
@@ -500,6 +501,27 @@ class GestorEncuestasTests(TestCase):
         self.encuesta.refresh_from_db()
         self.assertEqual(self.encuesta.estado, Encuesta.ESTADO_PUBLICADA)
 
+    def test_despublicar_vuelve_a_borrador(self) -> None:
+        Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=1,
+            titulo='Pregunta',
+            tipo=Pregunta.TIPO_TEXTO_LARGO,
+        )
+        self.encuesta.estado = Encuesta.ESTADO_PUBLICADA
+        self.encuesta.save(update_fields=['estado'])
+        self.client.force_login(self.gestor)
+        response = self.client.post(
+            reverse('maestro:gestor_encuesta_despublicar', args=[self.encuesta.pk]),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.encuesta.refresh_from_db()
+        self.assertEqual(self.encuesta.estado, Encuesta.ESTADO_BORRADOR)
+        detalle = self.client.get(
+            reverse('maestro:gestor_encuesta_detalle', args=[self.encuesta.pk]),
+        )
+        self.assertContains(detalle, 'Editar')
+
     def test_publicar_con_alcance_escuela(self) -> None:
         Egresado.objects.create(
             dni='11111111',
@@ -567,7 +589,7 @@ class GestorEncuestasTests(TestCase):
             reverse('maestro:gestor_encuesta_detalle', args=[self.encuesta.pk]),
         )
 
-    def test_crear_regla_ocultacion(self) -> None:
+    def test_crear_regla_visibilidad(self) -> None:
         pregunta1 = Pregunta.objects.create(
             encuesta=self.encuesta,
             orden=1,
@@ -591,13 +613,48 @@ class GestorEncuestasTests(TestCase):
             {
                 'pregunta_disparadora': pregunta1.pk,
                 'opcion': op_empleado.pk,
-                'preguntas_ocultas': [pregunta2.pk],
+                'preguntas_visibles': [pregunta2.pk],
             },
         )
         self.assertEqual(response.status_code, 302)
-        regla = ReglaOcultacionPregunta.objects.get()
+        regla = ReglaVisibilidadPregunta.objects.get()
         self.assertEqual(regla.opcion_id, op_empleado.pk)
-        self.assertEqual(list(regla.preguntas_ocultas.all()), [pregunta2])
+        self.assertEqual(list(regla.preguntas_visibles.all()), [pregunta2])
+
+    def test_detalle_oculta_pregunta_condicional_por_defecto(self) -> None:
+        pregunta1 = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=1,
+            titulo='¿Trabaja?',
+            tipo=Pregunta.TIPO_SELECCION_UNICA,
+        )
+        op_si = OpcionPregunta.objects.create(pregunta=pregunta1, texto='Sí', orden=1)
+        OpcionPregunta.objects.create(pregunta=pregunta1, texto='No', orden=2)
+        pregunta2 = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=2,
+            titulo='Detalle empleo',
+            tipo=Pregunta.TIPO_TEXTO_LARGO,
+        )
+        regla = ReglaVisibilidadPregunta.objects.create(
+            encuesta=self.encuesta,
+            pregunta_disparadora=pregunta1,
+            opcion=op_si,
+        )
+        regla.preguntas_visibles.add(pregunta2)
+
+        self.client.force_login(self.gestor)
+        response = self.client.get(
+            reverse('maestro:gestor_encuesta_detalle', args=[self.encuesta.pk]),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'data-pregunta-id="{pregunta2.pk}"')
+        self.assertContains(response, 'encuesta-respuesta-card--oculta')
+        self.assertContains(response, 'reglas-visibilidad-data')
+        self.assertEqual(
+            response.context['preguntas_condicionales_ids'],
+            {pregunta2.pk},
+        )
 
     def test_regla_rechaza_pregunta_anterior(self) -> None:
         pregunta1 = Pregunta.objects.create(
@@ -620,11 +677,11 @@ class GestorEncuestasTests(TestCase):
             {
                 'pregunta_disparadora': pregunta1.pk,
                 'opcion': opcion.pk,
-                'preguntas_ocultas': [pregunta_anterior.pk],
+                'preguntas_visibles': [pregunta_anterior.pk],
             },
         )
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(ReglaOcultacionPregunta.objects.exists())
+        self.assertFalse(ReglaVisibilidadPregunta.objects.exists())
 
 
 class EncuestaAsistenciaReporteTests(TestCase):
@@ -792,6 +849,30 @@ class SqlServerConnectionStringTests(SimpleTestCase):
         self.assertIn('Trusted_Connection=yes;', cs)
         self.assertNotIn('UID=', cs)
 
+    def test_buscar_alumno_sql_compara_situacion_como_entero(self) -> None:
+        from maestro.egresado_sqlserver import (
+            BUSCAR_ALUMNOS_POR_CODIGOS_SQL,
+            BUSCAR_ALUMNOS_POR_CLAVES_SQL,
+            BUSCAR_PERSONAS_POR_DNI_SQL,
+            BUSCAR_PERSONAS_POR_CODIGOS_SQL,
+            _norm_id_sit_alum,
+        )
+
+        self.assertIn('FROM', BUSCAR_PERSONAS_POR_DNI_SQL)
+        self.assertNotIn('INNER JOIN', BUSCAR_PERSONAS_POR_DNI_SQL)
+        self.assertNotIn('INNER JOIN', BUSCAR_PERSONAS_POR_CODIGOS_SQL)
+        self.assertNotIn('INNER JOIN', BUSCAR_ALUMNOS_POR_CLAVES_SQL)
+        self.assertIn('a.Id_Gen = e.Id_Gen', BUSCAR_ALUMNOS_POR_CODIGOS_SQL)
+        self.assertIn('a.Id_Gen = e.Id_Gen', BUSCAR_ALUMNOS_POR_CLAVES_SQL)
+        self.assertIn('CAST(a.Id_Sit_Alum AS INT) IN', BUSCAR_ALUMNOS_POR_CODIGOS_SQL)
+        self.assertIn('CAST(a.Codigo AS VARCHAR(30)) IN', BUSCAR_ALUMNOS_POR_CODIGOS_SQL)
+        self.assertIn('CAST(a.Id_Alumno AS VARCHAR(30)) IN', BUSCAR_ALUMNOS_POR_CODIGOS_SQL)
+        self.assertIn('{claves_ph}', BUSCAR_ALUMNOS_POR_CODIGOS_SQL)
+        self.assertEqual(_norm_id_sit_alum('02'), '2')
+        self.assertEqual(_norm_id_sit_alum('03'), '3')
+        self.assertEqual(_norm_id_sit_alum(2), '2')
+        self.assertEqual(_norm_id_sit_alum('2'), '2')
+
     def test_sql_auth_con_usuario_en_entorno(self) -> None:
         from .sqlserver import build_connection_string
 
@@ -820,11 +901,20 @@ class EgresadoIntegracionSqlTests(TestCase):
     def test_crear_egresado_desde_sql_copia_datos_academicos(self) -> None:
         from maestro.egresado_sqlserver import crear_egresado_desde_sql
 
-        egresado = crear_egresado_desde_sql({
+        persona = {
             'DNI': '90000002',
             'Paterno': 'LOPEZ',
             'Id_Sexo': 2,
+            'E_Mail': '',
+            'EMail_UNHV': '',
+            'Telefono': '',
+            'Materno': '',
+            'Nombres': '',
+            'Fech_Nac': None,
+        }
+        trayectorias = [{
             'Codigo_Alumno': '99000002',
+            'Id_Alumno': '99000002',
             'Id_Sit_Alum': '2',
             'Desc_Sit_Alum': 'EGRESADO',
             'Duracion': '5 años',
@@ -832,12 +922,101 @@ class EgresadoIntegracionSqlTests(TestCase):
             'Anio_Egre': 2020,
             'Desc_Facu': 'INGENIERÍA',
             'Desc_EAP': 'SISTEMAS',
-        })
+            'Id_Niv_Acad': '1',
+            'Email_Alumno': '',
+        }]
+        egresado = crear_egresado_desde_sql(persona, trayectorias)
         self.assertEqual(egresado.codigo, '99000002')
         self.assertEqual(egresado.id_sit_alum, '2')
         self.assertEqual(egresado.situacion_academica, 'EGRESADO')
         self.assertEqual(egresado.tiempo_estudio, '5 años')
         self.assertEqual(egresado.sexo, 'F')
+        self.assertEqual(egresado.nivel_academico, Egresado.NIVEL_ACADEMICO_PREGRADO)
+        self.assertEqual(egresado.trayectorias.count(), 1)
+
+    def test_mapear_nivel_prioriza_nombre_maestria_sobre_id_niv_1(self) -> None:
+        from maestro.egresado_sqlserver import _mapear_nivel_desde_sql
+        from maestro.models import ProgramaAcademico
+
+        nivel, tipo, programa = _mapear_nivel_desde_sql(
+            '1',
+            'MAESTRÍA EN INGENIERÍA DE SISTEMAS',
+            'ESCUELA DE POSGRADO',
+        )
+        self.assertEqual(nivel, Egresado.NIVEL_ACADEMICO_POSGRADO)
+        self.assertEqual(tipo, ProgramaAcademico.TIPO_MAESTRIA)
+        self.assertEqual(programa, 'MAESTRÍA EN INGENIERÍA DE SISTEMAS')
+
+    def test_crear_egresado_guarda_pregrado_y_posgrado(self) -> None:
+        from maestro.egresado_sqlserver import crear_egresado_desde_sql
+        from maestro.models import ProgramaAcademico
+
+        persona = {
+            'DNI': '90000099',
+            'Paterno': 'RAMOS',
+            'Materno': 'DIAZ',
+            'Nombres': 'ANA',
+            'Id_Sexo': 2,
+            'E_Mail': 'ana@test.com',
+            'EMail_UNHV': '',
+            'Telefono': '',
+            'Fech_Nac': None,
+        }
+        trayectorias = [
+            {
+                'Codigo_Alumno': '2010001',
+                'Id_Alumno': '2010001',
+                'Id_Sit_Alum': '2',
+                'Desc_Sit_Alum': 'EGRESADO',
+                'Duracion': '5',
+                'Anio_Ingre': 2010,
+                'Anio_Egre': 2015,
+                'Desc_Facu': 'INGENIERÍA',
+                'Desc_EAP': 'INGENIERÍA DE SISTEMAS',
+                'Id_Niv_Acad': '1',
+                'Email_Alumno': '',
+            },
+            {
+                'Codigo_Alumno': '2023001',
+                'Id_Alumno': '2023001',
+                'Id_Sit_Alum': '3',
+                'Desc_Sit_Alum': 'EGRESADO POS',
+                'Duracion': '2',
+                'Anio_Ingre': 2023,
+                'Anio_Egre': 2025,
+                'Desc_Facu': 'ESCUELA DE POSGRADO',
+                'Desc_EAP': 'MAESTRÍA EN INGENIERÍA DE SISTEMAS',
+                'Id_Niv_Acad': '3',
+                'Email_Alumno': '',
+            },
+        ]
+        egresado = crear_egresado_desde_sql(persona, trayectorias)
+        self.assertEqual(egresado.trayectorias.count(), 2)
+        niveles = set(egresado.trayectorias.values_list('nivel_academico', flat=True))
+        self.assertEqual(
+            niveles,
+            {Egresado.NIVEL_ACADEMICO_PREGRADO, Egresado.NIVEL_ACADEMICO_POSGRADO},
+        )
+        pos = egresado.trayectorias.get(nivel_academico=Egresado.NIVEL_ACADEMICO_POSGRADO)
+        self.assertEqual(pos.tipo_posgrado, ProgramaAcademico.TIPO_MAESTRIA)
+
+        encuesta_pre = Encuesta.objects.create(
+            titulo='Pre sistemas',
+            estado=Encuesta.ESTADO_PUBLICADA,
+            nivel=Encuesta.NIVEL_PREGRADO,
+            alcance=Encuesta.ALCANCE_TODOS,
+            carreras_pregrado=['INGENIERÍA DE SISTEMAS'],
+        )
+        encuesta_pos = Encuesta.objects.create(
+            titulo='Mae sistemas',
+            estado=Encuesta.ESTADO_PUBLICADA,
+            nivel=Encuesta.NIVEL_POSGRADO,
+            tipo_posgrado=ProgramaAcademico.TIPO_MAESTRIA,
+            programas_posgrado=['MAESTRÍA EN INGENIERÍA DE SISTEMAS'],
+            alcance=Encuesta.ALCANCE_TODOS,
+        )
+        self.assertTrue(encuesta_pre.visible_para_egresado(egresado))
+        self.assertTrue(encuesta_pos.visible_para_egresado(egresado))
 
     def test_actualizar_datos_academicos_sincroniza_sexo(self) -> None:
         from maestro.egresado_sqlserver import actualizar_datos_academicos_egresado
@@ -1030,7 +1209,7 @@ class EgresadoEncuestasTests(TestCase):
         self.assertNotIn(pregunta_sistemas.titulo, titulos)
         self.assertIn(pregunta_admin.titulo, titulos)
 
-    def test_envio_con_regla_ocultacion_no_exige_pregunta_oculta(self) -> None:
+    def test_envio_con_regla_visibilidad_exige_pregunta_visible(self) -> None:
         pregunta_disparadora = Pregunta.objects.create(
             encuesta=self.encuesta_todos,
             orden=1,
@@ -1051,21 +1230,45 @@ class EgresadoEncuestasTests(TestCase):
             obligatoria=True,
         )
         self.pregunta_unica.delete()
-        regla = ReglaOcultacionPregunta.objects.create(
+        regla = ReglaVisibilidadPregunta.objects.create(
             encuesta=self.encuesta_todos,
             pregunta_disparadora=pregunta_disparadora,
             opcion=op_si,
         )
-        regla.preguntas_ocultas.add(pregunta_detalle)
+        regla.preguntas_visibles.add(pregunta_detalle)
 
         self._login_egresado(self.egresado_sistemas)
         url = reverse('maestro:egresado_encuesta_responder', args=[self.encuesta_todos.pk])
+
+        response = self.client.post(
+            url,
+            {f'pregunta_{pregunta_disparadora.pk}': str(op_no.pk)},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            RespuestaPregunta.objects.filter(pregunta=pregunta_detalle).exists()
+        )
+
         response = self.client.post(
             url,
             {f'pregunta_{pregunta_disparadora.pk}': str(op_si.pk)},
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         self.assertFalse(
+            RespuestaPregunta.objects.filter(pregunta=pregunta_detalle).exists()
+        )
+
+        RespuestaEncuesta.objects.all().delete()
+
+        response = self.client.post(
+            url,
+            {
+                f'pregunta_{pregunta_disparadora.pk}': str(op_si.pk),
+                f'pregunta_{pregunta_detalle.pk}': 'Trabajo en una empresa local',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
             RespuestaPregunta.objects.filter(pregunta=pregunta_detalle).exists()
         )
 
@@ -1074,7 +1277,12 @@ class EgresadoEncuestasTests(TestCase):
             reglas,
             {f'pregunta_{pregunta_disparadora.pk}': str(op_no.pk)},
         )
-        self.assertNotIn(pregunta_detalle.pk, ocultas)
+        self.assertIn(pregunta_detalle.pk, ocultas)
+        ocultas_si = evaluar_preguntas_ocultas(
+            reglas,
+            {f'pregunta_{pregunta_disparadora.pk}': str(op_si.pk)},
+        )
+        self.assertNotIn(pregunta_detalle.pk, ocultas_si)
 
 
 class EncuestaAudienciaVisibilidadTests(TestCase):
@@ -1132,6 +1340,44 @@ class EncuestaAudienciaVisibilidadTests(TestCase):
         )
         self.assertTrue(encuesta.visible_para_egresado(self.eg_posgrado))
         self.assertFalse(encuesta.visible_para_egresado(self.eg_pregrado_sistemas))
+
+    def test_visible_posgrado_con_trayectoria_mal_clasificada(self) -> None:
+        """Maestría guardada como pregrado con el nombre solo en escuela."""
+        egresado = Egresado.objects.create(
+            dni='70776858',
+            apellido_paterno='De la Cruz',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+            escuela=self.programa_maestria,
+            facultad='ESCUELA DE POSGRADO',
+        )
+        from .models import EgresadoTrayectoria
+
+        EgresadoTrayectoria.objects.create(
+            egresado=egresado,
+            escuela=self.programa_maestria,
+            facultad='ESCUELA DE POSGRADO',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+            codigo='2013003380',
+        )
+        encuesta = Encuesta.objects.create(
+            titulo='Maestrias sistemas',
+            estado=Encuesta.ESTADO_PUBLICADA,
+            nivel=Encuesta.NIVEL_POSGRADO,
+            tipo_posgrado=TIPO_MAESTRIA,
+            programas_posgrado=[self.programa_maestria, 'MAESTRÍA EN PSICOLOGÍA'],
+            alcance=Encuesta.ALCANCE_TODOS,
+        )
+        self.assertTrue(encuesta.visible_para_egresado(egresado))
+
+        from .egresado_trayectorias import reparar_clasificacion_trayectorias
+
+        self.assertTrue(reparar_clasificacion_trayectorias(egresado))
+        egresado.refresh_from_db()
+        t = egresado.trayectorias.get()
+        self.assertEqual(t.nivel_academico, Egresado.NIVEL_ACADEMICO_POSGRADO)
+        self.assertEqual(t.tipo_posgrado, TIPO_MAESTRIA)
+        self.assertEqual(t.programa_posgrado, self.programa_maestria)
+        self.assertTrue(encuesta.visible_para_egresado(egresado))
 
     def test_audiencia_y_alcance_publicacion_and(self) -> None:
         encuesta = Encuesta.objects.create(
@@ -1265,11 +1511,15 @@ class LoginEgresadoSQLServerTests(TestCase):
         self.client.force_login(self.admin)
         response = self.client.post(
             reverse('maestro:gestor_config_login_egresado'),
-            {'situaciones_alumno_permitidas': ['2', '3']},
+            {
+                'situaciones_alumno_permitidas': ['2', '3'],
+                'anio_egreso_desde': '2018',
+            },
         )
         self.assertEqual(response.status_code, 302)
         config = ConfiguracionLoginEgresado.get_solo()
         self.assertEqual(config.situaciones_alumno_permitidas, [2, 3])
+        self.assertEqual(config.anio_egreso_desde, 2018)
         self.assertEqual(config.actualizado_por, self.admin)
 
 
@@ -1461,6 +1711,563 @@ class EgresadoPasswordLoginTests(TestCase):
         self.assertEqual(por_dni_prueba.status_code, 200)
         self.assertEqual(por_dni_prueba.context['page_obj'].paginator.count, 1)
         self.assertContains(por_dni_prueba, 'PRUEBAUNO')
+
+    def test_admin_puede_crear_egresado_sin_sql(self) -> None:
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse('maestro:gestor_egresado_crear'),
+            {
+                'dni': '87654321',
+                'apellido_paterno': 'GARCIA',
+                'apellido_materno': 'LOPEZ',
+                'nombres': 'Maria',
+                'escuela': 'INGENIERÍA DE SISTEMAS',
+                'nivel_academico': Egresado.NIVEL_ACADEMICO_PREGRADO,
+                'password1': 'Clave1234',
+                'password2': 'Clave1234',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        egresado = Egresado.objects.get(dni='87654321')
+        self.assertEqual(egresado.apellido_paterno, 'GARCIA')
+        self.assertTrue(egresado.tiene_password_configurada)
+        self.assertTrue(egresado.check_password('Clave1234'))
+
+    def test_admin_puede_editar_egresado_y_trayectoria(self) -> None:
+        egresado = Egresado.objects.create(
+            dni='55555555',
+            apellido_paterno='RAMOS',
+            nombres='Luis',
+            escuela='INGENIERÍA CIVIL',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+        )
+        from .models import EgresadoTrayectoria
+
+        EgresadoTrayectoria.objects.create(
+            egresado=egresado,
+            escuela='INGENIERÍA CIVIL',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+            codigo='111',
+        )
+        self.client.force_login(self.admin)
+        url = reverse('maestro:gestor_egresado_editar', args=[egresado.pk])
+        get_resp = self.client.get(url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'Trayectorias académicas')
+
+        formset = get_resp.context['formset']
+        total = formset.total_form_count()
+        data = {
+            'dni': '55555555',
+            'apellido_paterno': 'RAMOS',
+            'apellido_materno': 'DIAZ',
+            'nombres': 'Luis Angel',
+            'fecha_nacimiento': '',
+            'sexo': '',
+            'correo': 'ramos@example.com',
+            'celular': '999000111',
+            'direccion': 'Av. Test 1',
+            'codigo': '2013001',
+            'id_sit_alum': '2',
+            'situacion_academica': 'EGRESADO',
+            'tiempo_estudio': '',
+            'anio_ingreso': '2013',
+            'anio_egreso': '2018',
+            'facultad': 'ESCUELA DE POSGRADO',
+            'escuela': 'MAESTRÍA EN INGENIERÍA DE SISTEMAS',
+            'nivel_academico': Egresado.NIVEL_ACADEMICO_POSGRADO,
+            'tipo_posgrado': 'maestria',
+            'programa_posgrado': 'MAESTRÍA EN INGENIERÍA DE SISTEMAS',
+            'departamento_nacimiento': 'Huánuco',
+            'provincia_nacimiento': '',
+            'distrito_nacimiento': '',
+            'trayectorias-TOTAL_FORMS': str(total),
+            'trayectorias-INITIAL_FORMS': str(formset.initial_form_count()),
+            'trayectorias-MIN_NUM_FORMS': '0',
+            'trayectorias-MAX_NUM_FORMS': '1000',
+        }
+        # Primera trayectoria existente → convertir a maestría
+        t0 = formset.forms[0]
+        data[f'{t0.prefix}-id'] = str(t0.instance.pk)
+        data[f'{t0.prefix}-codigo'] = '2013001'
+        data[f'{t0.prefix}-id_alumno'] = ''
+        data[f'{t0.prefix}-id_sit_alum'] = '2'
+        data[f'{t0.prefix}-situacion_academica'] = 'EGRESADO'
+        data[f'{t0.prefix}-anio_ingreso'] = '2018'
+        data[f'{t0.prefix}-anio_egreso'] = '2020'
+        data[f'{t0.prefix}-tiempo_estudio'] = ''
+        data[f'{t0.prefix}-facultad'] = 'ESCUELA DE POSGRADO'
+        data[f'{t0.prefix}-escuela'] = 'MAESTRÍA EN INGENIERÍA DE SISTEMAS'
+        data[f'{t0.prefix}-id_niv_acad'] = '3'
+        data[f'{t0.prefix}-nivel_academico'] = Egresado.NIVEL_ACADEMICO_POSGRADO
+        data[f'{t0.prefix}-tipo_posgrado'] = 'maestria'
+        data[f'{t0.prefix}-programa_posgrado'] = 'MAESTRÍA EN INGENIERÍA DE SISTEMAS'
+        # Extra vacía
+        if total > 1:
+            t1 = formset.forms[1]
+            for name in t1.fields:
+                data.setdefault(f'{t1.prefix}-{name}', '')
+
+        post = self.client.post(url, data)
+        self.assertEqual(post.status_code, 302)
+        egresado.refresh_from_db()
+        self.assertEqual(egresado.nivel_academico, Egresado.NIVEL_ACADEMICO_POSGRADO)
+        self.assertEqual(egresado.correo, 'ramos@example.com')
+        t = egresado.trayectorias.get()
+        self.assertEqual(t.nivel_academico, Egresado.NIVEL_ACADEMICO_POSGRADO)
+        self.assertEqual(t.tipo_posgrado, 'maestria')
+
+        self.client.force_login(self.gestor)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_export_usuarios_egresados_excel(self) -> None:
+        from .models import EgresadoTrayectoria
+
+        self.egresado.correo = 'perez@example.com'
+        self.egresado.celular = '999111222'
+        self.egresado.direccion = 'Jr. Lima 100'
+        self.egresado.escuela = 'INGENIERÍA DE SISTEMAS'
+        self.egresado.save()
+        EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            escuela='INGENIERÍA DE SISTEMAS',
+            facultad='Ingeniería',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+            codigo='20201234',
+        )
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('maestro:gestor_egresados_usuarios_excel'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            response['Content-Type'],
+        )
+        wb = load_workbook(io.BytesIO(response.content))
+        self.assertIn('Egresados', wb.sheetnames)
+        self.assertIn('Trayectorias', wb.sheetnames)
+        ws = wb['Egresados']
+        headers = [cell.value for cell in ws[1]]
+        self.assertIn('DNI', headers)
+        self.assertIn('Correo', headers)
+        self.assertIn('Dirección', headers)
+        filas = list(ws.iter_rows(min_row=2, values_only=True))
+        self.assertTrue(any(row[0] == '12345678' for row in filas))
+        tray = list(wb['Trayectorias'].iter_rows(min_row=2, values_only=True))
+        self.assertTrue(any(row[0] == '12345678' and 'SISTEMAS' in str(row[11]) for row in tray))
+
+        self.client.force_login(self.gestor)
+        self.assertEqual(
+            self.client.get(reverse('maestro:gestor_egresados_usuarios_excel')).status_code,
+            404,
+        )
+
+
+class IndicadoresCoberturaTests(TestCase):
+    def setUp(self) -> None:
+        self.admin = get_user_model().objects.create_user(
+            username='admin_ind',
+            password='Admin123!',
+            es_administrador=True,
+        )
+        config = ConfiguracionLoginEgresado.get_solo()
+        config.anio_egreso_desde = 2018
+        config.situaciones_alumno_permitidas = [14]
+        config.save()
+
+    def _alumno_row(
+        self,
+        codigo,
+        id_gen,
+        cod_fac,
+        cod_eap,
+        anio,
+        id_niv,
+        eap,
+        fac,
+        id_alumno=None,
+        condicion='EGRESADO',
+        duracion='5 años',
+        prom=14.5,
+        cred=200,
+    ):
+        return (
+            codigo,
+            id_gen,
+            cod_fac,
+            cod_eap,
+            anio,
+            id_niv,
+            eap,
+            fac,
+            id_alumno if id_alumno is not None else codigo,
+            condicion,
+            duracion,
+            prom,
+            cred,
+        )
+
+    def _persona_row(self, codigo, dni, paterno='P', materno='M', nombres='N'):
+        return (codigo, dni, paterno, materno, nombres)
+
+    def _mock_cobertura(self, mock_fetch, alumnos, personas=None):
+        """Simula paso 1 (alumnos) + paso 2 (personas)."""
+        personas = personas if personas is not None else []
+        mock_fetch.side_effect = [alumnos, personas]
+
+    @patch('maestro.indicadores_cobertura.fetch_all')
+    def test_calcula_porcentajes_pregrado_posgrado(self, mock_fetch) -> None:
+        from .indicadores_cobertura import calcular_indicadores_cobertura
+        from .models import EgresadoTrayectoria
+
+        self._mock_cobertura(
+            mock_fetch,
+            [
+                self._alumno_row('C1', '1', '01', '21', 2020, '1', 'INGENIERÍA DE SISTEMAS', 'Ingeniería'),
+                self._alumno_row('C2', '1', '01', '22', 2019, '1', 'AGRONOMÍA', 'Agraria'),
+                self._alumno_row('C3', '3', '10', '05', 2021, '3', 'MAESTRÍA EN GESTIÓN', 'Posgrado'),
+            ],
+            [
+                self._persona_row('C1', '11111111'),
+                self._persona_row('C2', '22222222'),
+                self._persona_row('C3', '33333333'),
+            ],
+        )
+        registrado = Egresado.objects.create(
+            dni='11111111',
+            apellido_paterno='REG',
+            codigo='C1',
+        )
+        EgresadoTrayectoria.objects.create(
+            egresado=registrado,
+            codigo='C1',
+            id_gen='1',
+            cod_fac='01',
+            cod_eap='21',
+            escuela='INGENIERÍA DE SISTEMAS',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+            anio_egreso=2020,
+        )
+
+        resumen = calcular_indicadores_cobertura()
+        self.assertTrue(resumen.sql_disponible)
+        self.assertEqual(resumen.anio_egreso_desde, 2018)
+        self.assertEqual(resumen.pregrado.total_sql, 2)
+        self.assertEqual(resumen.pregrado.registrados, 1)
+        self.assertEqual(resumen.pregrado.no_registrados, 1)
+        self.assertEqual(resumen.pregrado.pct_registrados, 50.0)
+        self.assertEqual(resumen.posgrado.total_sql, 1)
+        self.assertEqual(resumen.posgrado.registrados, 0)
+        self.assertEqual(resumen.posgrado.pct_registrados, 0.0)
+        self.assertEqual(resumen.pregrado.registrados_encuestas_ok, 1)
+        self.assertEqual(resumen.pregrado.pct_encuestas_ok, 100.0)
+        self.assertEqual(mock_fetch.call_count, 2)
+
+    @patch('maestro.indicadores_cobertura.fetch_all')
+    def test_vista_sin_precarga_y_carga_con_filtros(self, mock_fetch) -> None:
+        self._mock_cobertura(
+            mock_fetch,
+            [self._alumno_row('C1', '1', '01', '21', 2020, '1', 'SISTEMAS', 'Ingeniería')],
+            [self._persona_row('C1', '11111111')],
+        )
+        Egresado.objects.create(dni='11111111', apellido_paterno='REG', codigo='C1')
+        self.client.force_login(self.admin)
+
+        vacia = self.client.get(reverse('maestro:gestor_indicadores_cobertura'))
+        self.assertEqual(vacia.status_code, 200)
+        self.assertContains(vacia, 'Sin datos cargados')
+        self.assertIsNone(vacia.context['resultado'])
+        mock_fetch.assert_not_called()
+
+        cargada = self.client.get(
+            reverse('maestro:gestor_indicadores_cobertura'),
+            {'cargar': '1', 'nivel': 'pregrado', 'desde': '2018', 'hasta': '2025'},
+        )
+        self.assertEqual(cargada.status_code, 200)
+        self.assertContains(cargada, 'Total egresados')
+        self.assertContains(cargada, '100')
+        self.assertTrue(cargada.context['resultado'].cargado)
+        self.assertEqual(mock_fetch.call_count, 2)
+
+    @patch('maestro.indicadores_cobertura.fetch_all')
+    def test_consultar_indicadores_filtra_nivel(self, mock_fetch) -> None:
+        from .indicadores_cobertura import FiltrosIndicadores, consultar_indicadores
+
+        # Con nivel=pregrado el SQL ya filtra Id_Niv_Acad=1; el mock solo
+        # devuelve filas pregrado (como haría SQL Server).
+        self._mock_cobertura(
+            mock_fetch,
+            [self._alumno_row('C1', '1', '01', '21', 2020, '1', 'SISTEMAS', 'Ingeniería')],
+            [self._persona_row('C1', '11111111')],
+        )
+        resultado = consultar_indicadores(
+            FiltrosIndicadores(nivel='pregrado', anio_desde=2018, anio_hasta=2025)
+        )
+        self.assertTrue(resultado.cargado)
+        self.assertEqual(resultado.total_sql, 1)
+        self.assertEqual(resultado.filas[0].codigo, 'C1')
+        sql_alumnos = mock_fetch.call_args_list[0][0][0]
+        self.assertIn('Id_Niv_Acad', sql_alumnos)
+        self.assertNotIn('Persona', sql_alumnos)
+        self.assertIn('Persona', mock_fetch.call_args_list[1][0][0])
+
+
+class CompletarClavesSqlTrayectoriasTests(TestCase):
+    def setUp(self) -> None:
+        self.admin = get_user_model().objects.create_user(
+            username='admin_claves',
+            password='Admin123!',
+            es_administrador=True,
+        )
+        ConfiguracionLoginEgresado.get_solo()
+        self.egresado = Egresado.objects.create(
+            dni='81111111',
+            apellido_paterno='INCOMPLETO',
+            nombres='Ana',
+            codigo='1981110052',
+            escuela='INGENIERÍA DE SISTEMAS',
+        )
+
+    def test_detecta_incompletos_y_dedupe_local(self) -> None:
+        from .egresado_trayectorias import (
+            egresados_con_claves_sql_incompletas,
+            eliminar_trayectorias_duplicadas_sin_clave,
+        )
+        from .models import EgresadoTrayectoria
+
+        completa = EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            codigo='1981110052',
+            id_alumno='A1',
+            escuela='INGENIERÍA DE SISTEMAS',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+            id_gen='1',
+            cod_fac='01',
+            cod_eap='21',
+        )
+        incompleta = EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            codigo='1981110052',
+            id_alumno='LEGACY',
+            escuela='INGENIERÍA DE SISTEMAS',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+        )
+        self.assertIn(self.egresado, egresados_con_claves_sql_incompletas())
+
+        eliminadas = eliminar_trayectorias_duplicadas_sin_clave(self.egresado)
+        self.assertEqual(eliminadas, 1)
+        self.assertFalse(EgresadoTrayectoria.objects.filter(pk=incompleta.pk).exists())
+        self.assertTrue(EgresadoTrayectoria.objects.filter(pk=completa.pk).exists())
+        self.assertNotIn(self.egresado, egresados_con_claves_sql_incompletas())
+
+    def test_sincronizar_reemplaza_desde_sql(self) -> None:
+        from .egresado_trayectorias import sincronizar_claves_sql_trayectorias
+        from .models import EgresadoTrayectoria
+
+        EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            codigo='1981110052',
+            escuela='INGENIERÍA DE SISTEMAS',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+        )
+
+        with patch(
+            'maestro.egresado_sqlserver.buscar_personas_y_trayectorias_por_dni'
+        ) as mock_buscar:
+            mock_buscar.return_value = (
+                {'DNI': '81111111', 'Paterno': 'INCOMPLETO', 'Nombres': 'Ana'},
+                [
+                    {
+                        'Codigo_Alumno': '1981110052',
+                        'Id_Alumno': '1',
+                        'Id_Sit_Alum': '14',
+                        'Desc_Sit_Alum': 'Egresado',
+                        'Anio_Ingre': 2015,
+                        'Anio_Egre': 2020,
+                        'Duracion': '5',
+                        'Email_Alumno': '',
+                        'Desc_EAP': 'INGENIERÍA DE SISTEMAS',
+                        'Desc_Facu': 'Ingeniería',
+                        'Id_Niv_Acad': '1',
+                        'Id_Gen': '1',
+                        'Cod_Fac': '01',
+                        'Cod_EAP': '21',
+                    }
+                ],
+            )
+            resultado = sincronizar_claves_sql_trayectorias([self.egresado])
+
+        self.assertEqual(resultado.actualizados_desde_sql, 1)
+        tray = self.egresado.trayectorias.get()
+        self.assertEqual(tray.id_gen, '1')
+        self.assertEqual(tray.cod_fac, '01')
+        self.assertEqual(tray.cod_eap, '21')
+
+    def test_vista_gestor_lista_y_sincroniza(self) -> None:
+        from .models import EgresadoTrayectoria
+
+        EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            codigo='1981110052',
+            escuela='INGENIERÍA DE SISTEMAS',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+        )
+        url = reverse('maestro:gestor_egresados_completar_claves_sql')
+        self.client.force_login(self.admin)
+
+        get_resp = self.client.get(url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, '81111111')
+        self.assertContains(get_resp, 'Completar Id_Gen')
+
+        with patch(
+            'maestro.egresado_sqlserver.buscar_personas_y_trayectorias_por_dni'
+        ) as mock_buscar:
+            mock_buscar.return_value = (
+                {'DNI': '81111111', 'Paterno': 'INCOMPLETO', 'Nombres': 'Ana'},
+                [
+                    {
+                        'Codigo_Alumno': '1981110052',
+                        'Id_Alumno': '1',
+                        'Id_Sit_Alum': '14',
+                        'Desc_Sit_Alum': 'Egresado',
+                        'Anio_Ingre': 2015,
+                        'Anio_Egre': 2020,
+                        'Duracion': '5',
+                        'Email_Alumno': '',
+                        'Desc_EAP': 'INGENIERÍA DE SISTEMAS',
+                        'Desc_Facu': 'Ingeniería',
+                        'Id_Niv_Acad': '1',
+                        'Id_Gen': '2',
+                        'Cod_Fac': '01',
+                        'Cod_EAP': '21',
+                    }
+                ],
+            )
+            post_resp = self.client.post(url, {'todos': '1'})
+
+        self.assertEqual(post_resp.status_code, 302)
+        tray = self.egresado.trayectorias.get()
+        self.assertEqual(tray.id_gen, '2')
+
+
+class UsuarioEscuelaTests(TestCase):
+    def setUp(self) -> None:
+        self.admin = get_user_model().objects.create_user(
+            username='admin_esc',
+            password='Admin123!',
+            es_administrador=True,
+        )
+        self.gestor = get_user_model().objects.create_user(
+            username='gestor_esc',
+            password='Gestor123!',
+        )
+        self.programa = ProgramaAcademico.objects.create(
+            nivel=ProgramaAcademico.NIVEL_PREGRADO,
+            cod_fac='01',
+            cod_eap='21',
+            nombre='INGENIERÍA DE SISTEMAS',
+            facultad='Ingeniería',
+            id_niv_acad='1',
+            activo=True,
+        )
+        self.otro_programa = ProgramaAcademico.objects.create(
+            nivel=ProgramaAcademico.NIVEL_PREGRADO,
+            cod_fac='01',
+            cod_eap='20',
+            nombre='INGENIERÍA CIVIL',
+            facultad='Ingeniería',
+            id_niv_acad='1',
+            activo=True,
+        )
+        self.usuario_escuela = get_user_model().objects.create_user(
+            username='escuela_sistemas',
+            password='Escuela123!',
+            es_usuario_escuela=True,
+        )
+        self.usuario_escuela.programas_permitidos.add(self.programa)
+        self.encuesta_propia = Encuesta.objects.create(
+            titulo='Encuesta sistemas',
+            nivel=Encuesta.NIVEL_PREGRADO,
+            carreras_pregrado=['INGENIERÍA DE SISTEMAS'],
+            creado_por=self.usuario_escuela,
+            estado=Encuesta.ESTADO_PUBLICADA,
+        )
+        self.encuesta_ajena = Encuesta.objects.create(
+            titulo='Encuesta civil',
+            nivel=Encuesta.NIVEL_PREGRADO,
+            carreras_pregrado=['INGENIERÍA CIVIL'],
+            creado_por=self.gestor,
+            estado=Encuesta.ESTADO_PUBLICADA,
+        )
+
+    def test_admin_crea_usuario_escuela(self) -> None:
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse('maestro:gestor_usuario_escuela_crear'),
+            {
+                'username': 'facultad_ing',
+                'first_name': 'Ana',
+                'last_name': 'Ruiz',
+                'email': 'ana@example.com',
+                'is_active': 'on',
+                'password1': 'Escuela123!',
+                'password2': 'Escuela123!',
+                'programas_permitidos': [self.programa.pk, self.otro_programa.pk],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        usuario = get_user_model().objects.get(username='facultad_ing')
+        self.assertTrue(usuario.es_usuario_escuela)
+        self.assertFalse(usuario.es_administrador)
+        self.assertEqual(usuario.programas_permitidos.count(), 2)
+
+    def test_usuario_escuela_solo_ve_encuestas_de_su_alcance(self) -> None:
+        self.client.force_login(self.usuario_escuela)
+        response = self.client.get(reverse('maestro:gestor_encuestas_lista'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Encuesta sistemas')
+        self.assertNotContains(response, 'Encuesta civil')
+
+    def test_usuario_escuela_no_accede_a_bolsa_ni_consulta(self) -> None:
+        self.client.force_login(self.usuario_escuela)
+        self.assertEqual(
+            self.client.get(reverse('maestro:gestor_bolsa_laboral_lista')).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(reverse('maestro:gestor_consulta_alumnos')).status_code,
+            404,
+        )
+
+    def test_usuario_escuela_no_abre_encuesta_ajena(self) -> None:
+        self.client.force_login(self.usuario_escuela)
+        response = self.client.get(
+            reverse('maestro:gestor_encuesta_detalle', args=[self.encuesta_ajena.pk]),
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_usuario_escuela_no_crea_ni_publica_ni_despublica(self) -> None:
+        self.client.force_login(self.usuario_escuela)
+        self.assertEqual(
+            self.client.get(reverse('maestro:gestor_encuesta_crear')).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('maestro:gestor_encuesta_publicar', args=[self.encuesta_propia.pk]),
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('maestro:gestor_encuesta_despublicar', args=[self.encuesta_propia.pk]),
+            ).status_code,
+            404,
+        )
+        lista = self.client.get(reverse('maestro:gestor_encuestas_lista'))
+        self.assertEqual(lista.status_code, 200)
+        self.assertNotContains(lista, 'Nueva encuesta')
+        self.assertNotContains(lista, reverse('maestro:gestor_encuesta_crear'))
 
 
 class EscuelaSqlServerTests(TestCase):
@@ -1697,6 +2504,80 @@ class CursoAlumnoSQLServerTests(TestCase):
         mock_fetch_all.assert_called_once()
         self.assertEqual(mock_fetch_all.call_args.args[1], ['1981110052'])
 
+    @patch('maestro.curso_alumno_sqlserver.fetch_all')
+    def test_listar_cursos_por_trayectoria(self, mock_fetch_all) -> None:
+        from .curso_alumno_sqlserver import listar_cursos_por_filtro
+
+        mock_fetch_all.return_value = [
+            ('01', '21', 'ALGORITMOS', 2020),
+        ]
+
+        cursos = listar_cursos_por_filtro(
+            codigo='1981110052',
+            id_gen='1',
+            cod_fac='01',
+            cod_eap='21',
+        )
+
+        self.assertEqual(len(cursos), 1)
+        self.assertEqual(cursos[0]['etiqueta'], 'ALGORITMOS (2020)')
+        mock_fetch_all.assert_called_once()
+        self.assertEqual(
+            mock_fetch_all.call_args.args[1],
+            ['1981110052', '1', '01', '21'],
+        )
+
+    def test_trayectorias_segun_nivel_encuesta(self) -> None:
+        from .curso_alumno_sqlserver import trayectorias_para_cursos_encuesta
+        from .models import EgresadoTrayectoria
+
+        egresado = Egresado.objects.create(
+            dni='46666666',
+            apellido_paterno='Filtro',
+            codigo='1999000001',
+        )
+        pre = EgresadoTrayectoria.objects.create(
+            egresado=egresado,
+            codigo='1999000001',
+            escuela='INGENIERÍA DE SISTEMAS',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+            id_gen='1',
+            cod_fac='01',
+            cod_eap='21',
+        )
+        pos = EgresadoTrayectoria.objects.create(
+            egresado=egresado,
+            codigo='2019000099',
+            escuela='MAESTRÍA EN GESTIÓN',
+            programa_posgrado='MAESTRÍA EN GESTIÓN',
+            nivel_academico=Egresado.NIVEL_ACADEMICO_POSGRADO,
+            tipo_posgrado='maestria',
+            id_gen='3',
+            cod_fac='10',
+            cod_eap='05',
+        )
+        encuesta_pre = Encuesta.objects.create(
+            titulo='Pregrado cursos',
+            nivel=Encuesta.NIVEL_PREGRADO,
+            estado=Encuesta.ESTADO_PUBLICADA,
+            alcance=Encuesta.ALCANCE_TODOS,
+        )
+        encuesta_pos = Encuesta.objects.create(
+            titulo='Posgrado cursos',
+            nivel=Encuesta.NIVEL_POSGRADO,
+            estado=Encuesta.ESTADO_PUBLICADA,
+            alcance=Encuesta.ALCANCE_TODOS,
+        )
+
+        self.assertEqual(
+            trayectorias_para_cursos_encuesta(egresado, encuesta_pre),
+            [pre],
+        )
+        self.assertEqual(
+            trayectorias_para_cursos_encuesta(egresado, encuesta_pos),
+            [pos],
+        )
+
 
 class PreguntaCursosSQLTests(TestCase):
     def setUp(self) -> None:
@@ -1742,7 +2623,7 @@ class PreguntaCursosSQLTests(TestCase):
             args=[self.encuesta.pk],
         )
 
-    @patch('maestro.views.opciones_cursos_para_codigo')
+    @patch('maestro.views.opciones_cursos_para_egresado')
     def test_render_carga_cursos_dinamicos(self, mock_opciones) -> None:
         mock_opciones.return_value = (self.opciones, True)
 
@@ -1752,7 +2633,10 @@ class PreguntaCursosSQLTests(TestCase):
         self.assertContains(response, 'AVICULTURA (1999)')
         self.assertContains(response, 'CULTIVOS INDUSTRIALES (1999)')
         self.assertContains(response, 'Ninguno')
-        mock_opciones.assert_called_once_with(self.egresado.codigo)
+        mock_opciones.assert_called_once()
+        args, kwargs = mock_opciones.call_args
+        self.assertEqual(args[0], self.egresado)
+        self.assertEqual(args[1], self.encuesta)
 
     def test_sin_codigo_muestra_solo_ninguno(self) -> None:
         self.egresado.codigo = ''
@@ -1764,7 +2648,7 @@ class PreguntaCursosSQLTests(TestCase):
         self.assertContains(response, 'No se encontraron cursos para su código.')
         self.assertContains(response, 'Ninguno')
 
-    @patch('maestro.encuesta_respuestas.opciones_cursos_para_codigo')
+    @patch('maestro.encuesta_respuestas.opciones_cursos_para_egresado')
     def test_guarda_varios_cursos(self, mock_opciones) -> None:
         from .models import RespuestaPreguntaCurso
 
@@ -1793,7 +2677,7 @@ class PreguntaCursosSQLTests(TestCase):
         self.assertContains(detalle, 'AVICULTURA (1999)')
         self.assertContains(detalle, 'CULTIVOS INDUSTRIALES (1999)')
 
-    @patch('maestro.encuesta_respuestas.opciones_cursos_para_codigo')
+    @patch('maestro.encuesta_respuestas.opciones_cursos_para_egresado')
     def test_guarda_ninguno(self, mock_opciones) -> None:
         from .models import RespuestaPreguntaCurso
 
@@ -1810,8 +2694,8 @@ class PreguntaCursosSQLTests(TestCase):
         self.assertTrue(curso.es_ninguno)
         self.assertEqual(curso.etiqueta, 'Ninguno')
 
-    @patch('maestro.views.opciones_cursos_para_codigo')
-    @patch('maestro.encuesta_respuestas.opciones_cursos_para_codigo')
+    @patch('maestro.views.opciones_cursos_para_egresado')
+    @patch('maestro.encuesta_respuestas.opciones_cursos_para_egresado')
     def test_ninguno_es_excluyente(
         self,
         mock_opciones_respuestas,
@@ -1947,7 +2831,7 @@ class ConstanciaEgresadoTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context['puede_descargar_constancia'])
         self.assertNotContains(response, 'Descargar constancia (PDF)')
-        self.assertContains(response, 'encuestas pendientes')
+        self.assertContains(response, 'encuestas obligatorias pendientes')
 
     def test_descarga_bloqueada_con_encuesta_pendiente(self) -> None:
         response = self.client.get(reverse('maestro:egresado_constancia_descargar'))
@@ -1964,6 +2848,55 @@ class ConstanciaEgresadoTests(TestCase):
         self.assertTrue(response.content.startswith(b'%PDF'))
         self.egresado.refresh_from_db()
         self.assertIsNotNone(self.egresado.constancia_token)
+
+    def test_varias_trayectorias_pide_seleccion(self) -> None:
+        from maestro.models import EgresadoTrayectoria
+
+        self._completar_encuesta()
+        EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            escuela='INGENIERÍA DE SISTEMAS',
+            anio_egreso=2020,
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+        )
+        EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            escuela='MAESTRÍA EN GESTIÓN',
+            programa_posgrado='MAESTRÍA EN GESTIÓN',
+            anio_egreso=2023,
+            nivel_academico=Egresado.NIVEL_ACADEMICO_POSGRADO,
+            tipo_posgrado='maestria',
+        )
+        response = self.client.get(reverse('maestro:egresado_constancia_descargar'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'].split(';')[0], 'text/html')
+        self.assertContains(response, 'Elegir programa para la constancia')
+        self.assertContains(response, 'INGENIERÍA DE SISTEMAS')
+        self.assertContains(response, 'MAESTRÍA EN GESTIÓN')
+
+    def test_descarga_con_trayectoria_seleccionada(self) -> None:
+        from maestro.models import EgresadoTrayectoria
+
+        self._completar_encuesta()
+        t1 = EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            escuela='INGENIERÍA DE SISTEMAS',
+            anio_egreso=2020,
+            nivel_academico=Egresado.NIVEL_ACADEMICO_PREGRADO,
+        )
+        EgresadoTrayectoria.objects.create(
+            egresado=self.egresado,
+            escuela='MAESTRÍA EN GESTIÓN',
+            programa_posgrado='MAESTRÍA EN GESTIÓN',
+            anio_egreso=2023,
+            nivel_academico=Egresado.NIVEL_ACADEMICO_POSGRADO,
+            tipo_posgrado='maestria',
+        )
+        url = reverse('maestro:egresado_constancia_descargar')
+        response = self.client.get(url, {'trayectoria': t1.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertTrue(response.content.startswith(b'%PDF'))
 
     def test_vista_publica_muestra_constancia_vigente(self) -> None:
         self._completar_encuesta()
@@ -2013,30 +2946,39 @@ class ConstanciaEgresadoTests(TestCase):
 
     def test_editar_perfil_actualiza_datos_actualizados_en(self) -> None:
         self.assertIsNone(self.egresado.datos_actualizados_en)
+        nombres_antes = self.egresado.nombres
         response = self.client.post(
             reverse('maestro:egresado_perfil_editar'),
             {
-                'apellido_paterno': 'Constancia',
-                'apellido_materno': 'Prueba',
-                'nombres': 'Ana María',
                 'correo': 'ana.nueva@example.com',
                 'celular': '999888777',
-                'sexo': 'F',
-                'codigo': '',
-                'anio_ingreso': '',
-                'anio_egreso': '2023',
-                'facultad': '',
-                'escuela': 'INGENIERÍA DE SISTEMAS',
-                'departamento_nacimiento': '',
-                'provincia_nacimiento': '',
-                'distrito_nacimiento': '',
+                'departamento_nacimiento': 'Huánuco',
+                'provincia_nacimiento': 'Huánuco',
+                'distrito_nacimiento': 'Huánuco',
                 'direccion': 'Av. Principal 123',
             },
         )
         self.assertEqual(response.status_code, 302)
         self.egresado.refresh_from_db()
         self.assertIsNotNone(self.egresado.datos_actualizados_en)
-        self.assertEqual(self.egresado.nombres, 'Ana María')
+        self.assertEqual(self.egresado.correo, 'ana.nueva@example.com')
+        self.assertEqual(self.egresado.celular, '999888777')
+        self.assertEqual(self.egresado.nombres, nombres_antes)
+
+    def test_perfil_muestra_trayectoria_y_backfill_desde_plano(self) -> None:
+        self.egresado.escuela = 'INGENIERÍA DE SISTEMAS'
+        self.egresado.facultad = 'Ingeniería'
+        self.egresado.codigo = '20201234'
+        self.egresado.anio_egreso = 2020
+        self.egresado.save()
+        self.assertFalse(self.egresado.trayectorias.exists())
+
+        response = self.client.get(reverse('maestro:egresado_perfil'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Trayectoria académica')
+        self.assertContains(response, 'INGENIERÍA DE SISTEMAS')
+        self.assertContains(response, '20201234')
+        self.assertEqual(self.egresado.trayectorias.count(), 1)
 
 
 class EncuestaEdicionAuditoriaTests(TestCase):
@@ -2208,6 +3150,14 @@ class BolsaLaboralReenvioTests(TestCase):
             self.url_encuesta,
             {f'pregunta_{self.pregunta.pk}': str(self.opcion_a.pk)},
         )
+
+    def test_bolsa_permite_acceso_si_solo_hay_encuestas_opcionales(self) -> None:
+        self.encuesta.es_obligatoria = False
+        self.encuesta.save(update_fields=['es_obligatoria'])
+        response = self.client.get(reverse('maestro:egresado_bolsa_laboral_lista'))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['al_dia'])
+        self.assertContains(response, 'Oferta sistemas')
 
     def test_bolsa_bloqueada_con_encuesta_pendiente(self) -> None:
         response = self.client.get(reverse('maestro:egresado_bolsa_laboral_lista'))

@@ -1,0 +1,63 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Usuarios escuela{% endblock %}
+{% block dashboard_heading %}Usuarios escuela{% endblock %}
+{% block dashboard_subtitle %}Cuentas con acceso limitado a encuestas y reportes de escuelas o programas asignados.{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Usuarios registrados</h3>
+            <p class="egresado-card__text">
+                {% if usuarios %}{{ usuarios|length }} usuario{{ usuarios|length|pluralize }}{% else %}Sin usuarios escuela{% endif %}.
+            </p>
+        </div>
+        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_usuario_escuela_crear' %}">Nuevo usuario escuela</a>
+    </div>
+
+    {% if usuarios %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Usuario</th>
+                    <th>Nombre</th>
+                    <th>Programas asignados</th>
+                    <th>Estado</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for usuario in usuarios %}
+                <tr>
+                    <td>{{ usuario.username }}</td>
+                    <td>{{ usuario.get_full_name|default:"—" }}</td>
+                    <td>
+                        {% for programa in usuario.programas_permitidos.all %}
+                        <span class="encuesta-badge encuesta-badge--alcance">{{ programa.nombre }}</span>
+                        {% empty %}
+                        —
+                        {% endfor %}
+                    </td>
+                    <td>{% if usuario.is_active %}Activo{% else %}Inactivo{% endif %}</td>
+                    <td>
+                        <a
+                            class="egresado-btn egresado-btn--ghost egresado-btn--sm"
+                            href="{% url 'maestro:gestor_usuario_escuela_editar' usuario.pk %}"
+                        >
+                            Editar
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin usuarios escuela</h3>
+        <p class="egresado-empty-state__text">Cree un usuario y asígnele las escuelas o programas que podrá gestionar.</p>
+        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_usuario_escuela_crear' %}">Nuevo usuario escuela</a>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

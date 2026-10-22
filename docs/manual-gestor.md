@@ -18,18 +18,20 @@
    - [Agregar y editar preguntas](#62-agregar-y-editar-preguntas)
    - [Lógica condicional](#63-lógica-condicional)
    - [Publicar una encuesta](#64-publicar-una-encuesta)
-   - [Edición de respuestas por egresados](#65-edición-de-respuestas-por-egresados)
-   - [Reenvío obligatorio](#66-reenvío-obligatorio)
+   - [Despublicar una encuesta](#65-despublicar-una-encuesta)
+   - [Edición de respuestas por egresados](#66-edición-de-respuestas-por-egresados)
+   - [Reenvío obligatorio](#67-reenvío-obligatorio)
 7. [Reportes](#7-reportes)
    - [Por pregunta](#71-por-pregunta)
    - [Completados y pendientes](#72-completados-y-pendientes)
 8. [Auditoría de respuestas](#8-auditoría-de-respuestas)
 9. [Bolsa laboral](#9-bolsa-laboral)
 10. [Usuarios egresados (solo administrador)](#10-usuarios-egresados-solo-administrador)
-11. [Configuración (solo administrador)](#11-configuración-solo-administrador)
-12. [Escuelas y programas (solo administrador)](#12-escuelas-y-programas-solo-administrador)
-13. [Preguntas frecuentes](#13-preguntas-frecuentes)
-14. [Soporte](#14-soporte)
+11. [Usuarios escuela (solo administrador)](#11-usuarios-escuela-solo-administrador)
+12. [Configuración (solo administrador)](#12-configuración-solo-administrador)
+13. [Escuelas y programas (solo administrador)](#13-escuelas-y-programas-solo-administrador)
+14. [Preguntas frecuentes](#14-preguntas-frecuentes)
+15. [Soporte](#15-soporte)
 
 ---
 
@@ -104,6 +106,7 @@ Tras ingresar verá el **panel de gestión** con menú lateral y área de conten
 |--------|-------------|
 | **Inicio** | Pantalla de bienvenida con accesos rápidos. |
 | **Consulta alumnos** | Búsqueda en SQL Server por DNI o código. |
+| **Indicadores** | Cobertura de registro y encuestas obligatorias (pregrado / posgrado). |
 | **Encuestas** | Creación y administración de encuestas. |
 | **Reportes** | Submenú: Por pregunta, Completados, Pendientes. |
 | **Auditoría** | Historial de envíos y ediciones de respuestas. |
@@ -210,7 +213,7 @@ En el editor de encuesta (`Editar encuesta`):
 |------|-----|
 | Selección única | Lista desplegable con una opción. |
 | Selección múltiple | Varias casillas. |
-| Selección múltiple (cursos) | Cursos del historial académico del egresado. |
+| Selección múltiple (cursos) | Cursos del historial académico del egresado en SQL Server, filtrados por código, Id_Gen, Cod_Fac y Cod_EAP de la trayectoria del mismo nivel que la encuesta (pregrado o posgrado). |
 | Texto corto / largo | Respuesta abierta. |
 | Entero / decimal | Valores numéricos. |
 | Matriz de selección | Tabla filas × columnas con una opción por fila. |
@@ -225,9 +228,9 @@ Use **Vista previa** para ver cómo se mostrará la encuesta antes de publicar.
 
 ### 6.3. Lógica condicional
 
-En el editor, el botón **Lógica condicional** abre las **reglas de ocultación**: permite mostrar u ocultar preguntas según respuestas anteriores.
+En el editor, el botón **Lógica condicional** abre las **reglas de visibilidad**: permite mostrar preguntas adicionales según respuestas anteriores.
 
-Ejemplo: si en «¿Trabaja actualmente?» responde «No», se ocultan las preguntas sobre empleo.
+Ejemplo: si en «¿Trabaja actualmente?» responde «Sí», se muestran las preguntas sobre empleo.
 
 ---
 
@@ -243,11 +246,20 @@ Ejemplo: si en «¿Trabaja actualmente?» responde «No», se ocultan las pregun
 
 ![Pantalla de publicación con alcance y opción de edición](img/gestor/07-encuesta-publicar.png)
 
-> **Importante:** tras publicar **no podrá modificar** el título, las preguntas ni la estructura. Planifique bien el contenido antes de publicar.
+> **Importante:** mientras esté publicada **no podrá modificar** el título, las preguntas ni la estructura. Si necesita corregirla, use **Despublicar** (vuelve a borrador) y vuelva a publicarla cuando esté lista.
 
 ---
 
-### 6.5. Edición de respuestas por egresados
+### 6.5. Despublicar una encuesta
+
+1. Abra el **detalle** de una encuesta publicada.
+2. Haga clic en **Despublicar** y confirme.
+
+La encuesta vuelve a estado **Borrador**: deja de mostrarse a egresados que aún no la hayan respondido, y puede editar preguntas y estructura de nuevo. Las respuestas ya enviadas se conservan.
+
+---
+
+### 6.6. Edición de respuestas por egresados
 
 Para encuestas **publicadas**, en la vista de detalle de la encuesta hay una sección **Edición de respuestas por egresados**:
 
@@ -262,7 +274,7 @@ Cada edición queda registrada en **Auditoría**.
 
 ---
 
-### 6.6. Reenvío obligatorio
+### 6.7. Reenvío obligatorio
 
 Permite solicitar que egresados que **ya completaron** una encuesta la vuelvan a responder (por ejemplo, para actualizar situación laboral).
 
@@ -405,6 +417,13 @@ Los egresados ven las ofertas en tarjetas con imagen y pueden abrir el enlace de
 
 Lista las cuentas de egresados registradas en el sistema local (MySQL), con paginación de 20 por página.
 
+### Crear usuario sin SQL Server
+
+1. Haga clic en **Nuevo egresado**.
+2. Complete DNI, apellido paterno y los datos académicos que necesite (escuela, facultad, nivel, etc.).
+3. Opcionalmente defina una **contraseña inicial**. Si la deja vacía, el egresado activará la cuenta con su apellido paterno en el primer ingreso.
+4. Guarde. La cuenta queda disponible de inmediato en el portal de egresados (no requiere integración con SQL Server).
+
 ### Búsqueda
 
 Filtre opcionalmente por:
@@ -422,11 +441,27 @@ Filtre opcionalmente por:
 
 ### Restablecer contraseña
 
-1. En la fila del egresado, haga clic en **Restablecer contraseña**.
+1. En la fila del egresado, haga clic en **Contraseña** (o desde la edición: **Restablecer contraseña**).
 2. Ingrese la nueva contraseña dos veces (mínimo 8 caracteres).
 3. Guarde.
 
 El egresado podrá ingresar con esa contraseña en su próximo acceso. Comuníquesela por un canal seguro.
+
+### Editar datos del egresado
+
+1. En el listado, haga clic en **Editar**.
+2. Corrija identidad, contacto, datos académicos y **trayectorias** (pregrado/posgrado, escuela o programa).
+3. Puede agregar o eliminar trayectorias si el origen (SQL) vino incompleto o incorrecto.
+4. Guarde los cambios.
+
+### Completar Id_Gen / códigos SQL
+
+1. En **Usuarios egresados**, haga clic en **Completar Id_Gen / códigos SQL**.
+2. Verá los egresados con trayectorias incompletas (falta `Id_Gen`, `Cod_Fac` o `Cod_EAP`) o sin trayectorias.
+3. Puede sincronizar **todos los pendientes** o solo los **seleccionados**.
+4. El sistema vuelve a consultar SQL Server por DNI, actualiza las trayectorias con las claves SQL y, si ya existe una trayectoria completa para la misma escuela/programa, elimina el duplicado incompleto.
+
+Esto es necesario para que las preguntas de **cursos del alumno** filtren correctamente por facultad/programa.
 
 > Los egresados **no** pueden restablecer su contraseña solos; deben solicitarlo a un administrador.
 
@@ -434,7 +469,28 @@ El egresado podrá ingresar con esa contraseña en su próximo acceso. Comuníqu
 
 ---
 
-## 11. Configuración (solo administrador)
+## 11. Usuarios escuela (solo administrador)
+
+**Ruta:** menú **Usuarios escuela** → `/gestores/usuarios-escuela/`
+
+Son cuentas del portal de gestión (usuario y contraseña), similares a un gestor, pero con alcance limitado:
+
+- Solo pueden **ver encuestas y reportes** de las escuelas/programas que el administrador les asigne.
+- **No pueden crear, publicar ni despublicar** encuestas.
+- No tienen acceso a consulta de alumnos, bolsa laboral, auditoría ni configuración.
+
+### Crear o editar
+
+1. **Nuevo usuario escuela** (o **Editar** en un existente).
+2. Defina usuario, nombre, correo y contraseña.
+3. Seleccione uno o más **programas / escuelas** del catálogo.
+4. Guarde.
+
+El usuario inicia sesión en `/acceso/gestores/` como cualquier gestor.
+
+---
+
+## 12. Configuración (solo administrador)
 
 **Ruta:** menú **Configuración** → `/gestores/configuracion/login-egresado/`
 
@@ -445,15 +501,16 @@ Define qué valores de **situación académica** (`Id_Sit_Alum` en SQL Server) p
 1. Revise el catálogo de situaciones cargado desde SQL Server (si está disponible).
 2. Marque las situaciones permitidas (por ejemplo: egresado, titulado).
 3. Si SQL Server no responde, puede agregar códigos manualmente en el campo de situaciones manuales.
-4. Haga clic en **Guardar configuración**.
+4. Defina el **año de egreso desde** usado en **Indicadores** (solo cuenta alumnos con `Anio_Egre` ≥ ese año).
+5. Haga clic en **Guardar configuración**.
 
-Esta configuración afecta tanto el login de egresados como la columna «puede ingresar» en **Consulta alumnos**.
+Esta configuración afecta el login de egresados, la columna «puede ingresar» en **Consulta alumnos** y el universo de **Indicadores**.
 
 ![Configuración de situaciones académicas permitidas para login](img/gestor/15-config-login.png)
 
 ---
 
-## 12. Escuelas y programas (solo administrador)
+## 13. Escuelas y programas (solo administrador)
 
 **Ruta:** menú **Escuelas y programas** → `/gestores/configuracion/escuelas/`
 
@@ -477,7 +534,7 @@ Los formularios del sistema (audiencia de encuestas, reenvíos, etc.) usan solo 
 
 ---
 
-## 13. Preguntas frecuentes
+## 14. Preguntas frecuentes
 
 ### No puedo editar una encuesta publicada
 
@@ -525,7 +582,7 @@ Un alumno puede existir en SQL Server sin tener cuenta local, y viceversa.
 
 ---
 
-## 14. Soporte
+## 15. Soporte
 
 Para incidencias técnicas, acceso a SQL Server o creación de usuarios gestor, contacte al área de sistemas o la oficina responsable del seguimiento de egresados.
 

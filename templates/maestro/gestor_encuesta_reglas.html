@@ -21,7 +21,7 @@
             <h3 class="egresado-card__title">Reglas configuradas</h3>
             <p class="egresado-card__text">
                 Si el egresado elige una opción en una pregunta de selección única,
-                las preguntas indicadas se ocultarán en el formulario.
+                las preguntas indicadas se mostrarán en el formulario.
             </p>
         </div>
         <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_editar' encuesta.pk %}">Volver al editor</a>
@@ -34,7 +34,7 @@
                 <tr>
                     <th>Pregunta</th>
                     <th>Opción</th>
-                    <th>Oculta</th>
+                    <th>Muestra</th>
                     <th></th>
                 </tr>
             </thead>
@@ -44,7 +44,7 @@
                     <td>#{{ regla.pregunta_disparadora.orden }} — {{ regla.pregunta_disparadora.titulo }}</td>
                     <td>{{ regla.opcion.texto }}</td>
                     <td>
-                        {% for p in regla.preguntas_ocultas.all %}
+                        {% for p in regla.preguntas_visibles.all %}
                         <span class="encuesta-badge encuesta-badge--alcance">#{{ p.orden }} {{ p.titulo|truncatechars:40 }}</span>
                         {% endfor %}
                     </td>
@@ -61,7 +61,7 @@
     </div>
     {% else %}
     <div class="egresado-empty-state">
-        <p class="egresado-empty-state__text">No hay reglas de ocultación configuradas.</p>
+        <p class="egresado-empty-state__text">No hay reglas de visibilidad configuradas.</p>
     </div>
     {% endif %}
 </section>
@@ -91,11 +91,11 @@
                 {% if form.opcion.errors %}<div class="egresado-form__error">{{ form.opcion.errors.0 }}</div>{% endif %}
             </div>
 
-            <div class="egresado-form__field egresado-form__field--wide encuesta-regla-ocultas-field" id="regla-ocultas-field">
-                <span class="egresado-form__label">{{ form.preguntas_ocultas.label }}</span>
-                <div class="encuesta-reglas-checklist" id="preguntas-ocultas-container"></div>
-                {% if form.preguntas_ocultas.errors %}<div class="egresado-form__error">{{ form.preguntas_ocultas.errors.0 }}</div>{% endif %}
-                <p class="egresado-card__text">Solo puede ocultar preguntas posteriores a la disparadora.</p>
+            <div class="egresado-form__field egresado-form__field--wide encuesta-regla-visibles-field" id="regla-visibles-field">
+                <span class="egresado-form__label">{{ form.preguntas_visibles.label }}</span>
+                <div class="encuesta-reglas-checklist" id="preguntas-visibles-container"></div>
+                {% if form.preguntas_visibles.errors %}<div class="egresado-form__error">{{ form.preguntas_visibles.errors.0 }}</div>{% endif %}
+                <p class="egresado-card__text">Solo puede mostrar preguntas posteriores a la disparadora. Las demás permanecen ocultas.</p>
             </div>
         </div>
 
@@ -107,5 +107,5 @@
 
 {{ opciones_por_pregunta|json_script:"reglas-opciones-data" }}
 {{ preguntas_posteriores|json_script:"reglas-posteriores-data" }}
-<script src="{% static 'maestro/js/encuesta-reglas-gestor.js' %}?v=1"></script>
+<script src="{% static 'maestro/js/encuesta-reglas-gestor.js' %}?v=2"></script>
 {% endblock %}

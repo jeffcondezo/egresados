@@ -164,22 +164,25 @@ Acceda desde el menú de usuario (**Ver perfil**) o directamente desde la URL de
 
 El perfil está organizado en secciones:
 
-**Información personal**
-- DNI, código de alumno, apellidos, nombres, sexo, fecha de nacimiento, celular, correo y dirección.
+**Información personal** (solo lectura, excepto contacto)
+- DNI, apellidos, nombres, sexo, fecha de nacimiento.
+- Correo y celular (editables).
 
-**Datos académicos**
-- Año de ingreso, año de egreso, facultad y escuela (programa de estudios).
+**Trayectoria académica** (solo lectura)
+- Una o más trayectorias reconocidas (pregrado y/o posgrado), con código, facultad, escuela/programa, años de ingreso/egreso y situación académica.
 
-**Lugar de nacimiento**
-- Departamento, provincia y distrito.
+**Lugar de nacimiento y domicilio** (editables)
+- Departamento, provincia, distrito y dirección.
 
 ![Perfil del egresado con sus datos personales y académicos](img/07-perfil.png)
 
 ### Editar su perfil
 
-1. En la pantalla de perfil, haga clic en **Editar perfil**.
-2. Modifique los campos que desee actualizar (correo, celular, dirección, datos de procedencia, etc.).
+1. En la pantalla de perfil, haga clic en **Editar contacto y procedencia**.
+2. Solo podrá modificar **correo**, **celular**, **departamento / provincia / distrito de nacimiento** y **dirección**.
 3. Haga clic en **Guardar cambios**.
+
+Los datos de identidad y la trayectoria académica no se editan desde el portal; provienen del registro institucional.
 
 Para volver sin guardar, use **Cancelar** o **Volver al perfil**.
 
@@ -242,7 +245,7 @@ Durante el llenado puede encontrar distintos formatos:
 | **Matriz de selección** | Para cada fila de la tabla, elija una opción de la columna correspondiente. |
 | **Cursos llevados** | Seleccione uno o más cursos de su historial académico. Si no aplica, puede elegir **Ninguno**. |
 
-**Preguntas condicionales:** Algunas preguntas pueden mostrarse u ocultarse según sus respuestas anteriores. Si cambia una respuesta, otras preguntas pueden aparecer o desaparecer automáticamente.
+**Preguntas condicionales:** Algunas preguntas permanecen ocultas al inicio y solo aparecen cuando sus respuestas anteriores lo requieren. Si cambia una respuesta, otras preguntas pueden mostrarse u ocultarse automáticamente.
 
 **Preguntas por escuela:** En encuestas con alcance por escuela, solo verá las preguntas que correspondan a su programa de estudios.
 
@@ -293,7 +296,10 @@ En su **perfil**, la sección **«Constancia de satisfacción»** indica:
 
 1. Vaya a **Ver perfil** (menú de usuario).
 2. En la sección de constancia, haga clic en **Descargar constancia (PDF)**.
-3. El archivo se descargará con el nombre `constancia-[su DNI].pdf`.
+3. Si tiene **más de una carrera o programa** registrado, elija cuál usar en la lista y confirme la descarga.
+4. El archivo se descargará con el nombre `constancia-[su DNI].pdf`.
+
+Si solo tiene una trayectoria académica, la descarga inicia de inmediato sin paso de selección.
 
 ### Verificación con código QR
 

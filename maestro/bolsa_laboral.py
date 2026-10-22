@@ -6,12 +6,12 @@ from typing import List
 
 from django.db.models import QuerySet
 
-from .constancia_egresado import encuestas_pendientes_para_egresado
+from .constancia_egresado import encuestas_obligatorias_pendientes_para_egresado
 from .models import Egresado, PublicacionBolsaLaboral
 
 
 def egresado_al_dia_encuestas(egresado: Egresado) -> bool:
-    return len(encuestas_pendientes_para_egresado(egresado)) == 0
+    return len(encuestas_obligatorias_pendientes_para_egresado(egresado)) == 0
 
 
 def puede_ver_bolsa_laboral(egresado: Egresado) -> bool:

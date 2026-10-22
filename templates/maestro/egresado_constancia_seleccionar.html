@@ -1,0 +1,43 @@
+{% extends "maestro/egresado_dashboard_base.html" %}
+{% block dashboard_title %}Egresados · Constancia{% endblock %}
+{% block dashboard_heading %}Elegir programa para la constancia{% endblock %}
+{% block dashboard_subtitle %}Seleccione la carrera o programa con el que desea generar su constancia.{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Programas registrados</h3>
+    <p class="egresado-card__text">
+        Tiene más de una trayectoria académica. Elija una opción y descargue el PDF correspondiente.
+    </p>
+
+    <form method="get" action="{% url 'maestro:egresado_constancia_descargar' %}" class="egresado-constancia-opciones">
+        {% for opcion in opciones %}
+        <label class="egresado-constancia-opcion">
+            <input
+                type="radio"
+                name="trayectoria"
+                value="{{ opcion.id }}"
+                required
+                {% if forloop.first %}checked{% endif %}
+            >
+            <span class="egresado-constancia-opcion__body">
+                <span class="egresado-constancia-opcion__titulo">{{ opcion.programa }}</span>
+                <span class="egresado-constancia-opcion__meta">
+                    {{ opcion.nivel }}
+                    {% if opcion.facultad %} · {{ opcion.facultad }}{% endif %}
+                    {% if opcion.anio_egreso %} · Egreso {{ opcion.anio_egreso }}{% endif %}
+                </span>
+            </span>
+        </label>
+        {% endfor %}
+
+        <div class="egresado-actions" style="margin-top:1.25rem;">
+            <button type="submit" class="egresado-btn egresado-btn--primary">
+                Descargar constancia (PDF)
+            </button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_perfil' %}">
+                Volver al perfil
+            </a>
+        </div>
+    </form>
+</section>
+{% endblock %}

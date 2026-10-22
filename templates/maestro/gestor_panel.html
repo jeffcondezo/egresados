@@ -13,6 +13,7 @@
 </section>
 
 <section class="egresado-grid egresado-grid--gestor-home">
+    {% if not user.acceso_restringido_escuela %}
     <article class="egresado-card gestor-quick-card">
         <span class="gestor-quick-card__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -23,6 +24,18 @@
             <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_consulta_alumnos' %}">Ir a consulta</a>
         </div>
     </article>
+
+    <article class="egresado-card gestor-quick-card">
+        <span class="gestor-quick-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 17V10"/><path d="M12 17V7"/><path d="M16 17v-4"/></svg>
+        </span>
+        <h3 class="egresado-card__title">Indicadores</h3>
+        <p class="gestor-quick-card__desc">Cobertura de registro y encuestas obligatorias por pregrado y posgrado.</p>
+        <div class="gestor-quick-card__action">
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_indicadores_cobertura' %}">Ver indicadores</a>
+        </div>
+    </article>
+    {% endif %}
 
     <article class="egresado-card gestor-quick-card">
         <span class="gestor-quick-card__icon" aria-hidden="true">

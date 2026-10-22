@@ -6,13 +6,16 @@ from .escuelas_catalogo import choices_carreras_pregrado, choices_escuelas_formu
 from .models import (
     ConfiguracionLoginEgresado,
     Egresado,
+    EgresadoTrayectoria,
     Encuesta,
     FilaMatrizPregunta,
+    Gestor,
     ObligacionReenvioEncuesta,
     OpcionPregunta,
     Pregunta,
+    ProgramaAcademico,
     PublicacionBolsaLaboral,
-    ReglaOcultacionPregunta,
+    ReglaVisibilidadPregunta,
 )
 from .posgrado_catalogo import (
     TIPO_POSGRADO_CHOICES,
@@ -124,6 +127,413 @@ class GestorEgresadoResetPasswordForm(_EgresadoPasswordMixin, forms.Form):
     )
 
 
+class GestorEgresadoCrearForm(_EgresadoPasswordMixin, forms.ModelForm):
+    """Alta manual de egresado en el portal (sin consulta a SQL Server)."""
+
+    password1 = forms.CharField(
+        label='Contraseña inicial',
+        required=False,
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+                'placeholder': f'Opcional · mínimo {_PASSWORD_MIN_LENGTH} caracteres',
+            }
+        ),
+        help_text=(
+            'Si la deja vacía, el egresado activará la cuenta con su apellido paterno '
+            'en el primer ingreso.'
+        ),
+    )
+    password2 = forms.CharField(
+        label='Confirmar contraseña',
+        required=False,
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+            }
+        ),
+    )
+
+    class Meta:
+        model = Egresado
+        fields = [
+            'dni',
+            'apellido_paterno',
+            'apellido_materno',
+            'nombres',
+            'correo',
+            'celular',
+            'codigo',
+            'facultad',
+            'escuela',
+            'nivel_academico',
+            'tipo_posgrado',
+            'programa_posgrado',
+            'anio_ingreso',
+            'anio_egreso',
+        ]
+        widgets = {
+            'dni': forms.TextInput(attrs={'class': _FORM_INPUT, 'inputmode': 'numeric'}),
+            'apellido_paterno': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'apellido_materno': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'nombres': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'correo': forms.EmailInput(attrs={'class': _FORM_INPUT}),
+            'celular': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'codigo': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'facultad': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'escuela': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'nivel_academico': forms.Select(attrs={'class': _FORM_SELECT}),
+            'tipo_posgrado': forms.Select(attrs={'class': _FORM_SELECT}),
+            'programa_posgrado': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'anio_ingreso': forms.NumberInput(attrs={'class': _FORM_INPUT}),
+            'anio_egreso': forms.NumberInput(attrs={'class': _FORM_INPUT}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['tipo_posgrado'].required = False
+        self.fields['tipo_posgrado'].choices = [('', '—')] + list(TIPO_POSGRADO_CHOICES)
+        self.fields['escuela'].help_text = (
+            'Nombre de la escuela o programa; se usa para filtrar encuestas.'
+        )
+
+    def clean_dni(self) -> str:
+        from .utils import normalize_dni
+
+        dni = normalize_dni(self.cleaned_data.get('dni', ''))
+        if not dni:
+            raise forms.ValidationError('Ingrese un DNI válido.')
+        if Egresado.objects.filter(dni=dni).exists():
+            raise forms.ValidationError('Ya existe un egresado con ese DNI.')
+        return dni
+
+    def clean_password1(self) -> str:
+        password1 = self.cleaned_data.get('password1', '') or ''
+        if not password1:
+            return ''
+        return super().clean_password1()
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        password1 = cleaned.get('password1') or ''
+        password2 = cleaned.get('password2') or ''
+        if password1 or password2:
+            if password1 != password2:
+                self.add_error('password2', 'Las contraseñas no coinciden.')
+        nivel = cleaned.get('nivel_academico')
+        if nivel == Egresado.NIVEL_ACADEMICO_POSGRADO:
+            if not (cleaned.get('programa_posgrado') or '').strip():
+                self.add_error(
+                    'programa_posgrado',
+                    'Indique el programa de posgrado.',
+                )
+        else:
+            cleaned['tipo_posgrado'] = ''
+            cleaned['programa_posgrado'] = ''
+        return cleaned
+
+    def save(self, commit=True):
+        egresado = super().save(commit=False)
+        password = self.cleaned_data.get('password1') or ''
+        if commit:
+            egresado.save()
+            if password:
+                egresado.set_password(password)
+        return egresado
+
+
+class GestorEgresadoEditarForm(forms.ModelForm):
+    """Edición completa de egresado desde el portal (correcciones ante errores de origen)."""
+
+    class Meta:
+        model = Egresado
+        fields = [
+            'dni',
+            'apellido_paterno',
+            'apellido_materno',
+            'nombres',
+            'fecha_nacimiento',
+            'sexo',
+            'correo',
+            'celular',
+            'direccion',
+            'codigo',
+            'id_sit_alum',
+            'situacion_academica',
+            'tiempo_estudio',
+            'anio_ingreso',
+            'anio_egreso',
+            'facultad',
+            'escuela',
+            'nivel_academico',
+            'tipo_posgrado',
+            'programa_posgrado',
+            'departamento_nacimiento',
+            'provincia_nacimiento',
+            'distrito_nacimiento',
+        ]
+        widgets = {
+            'dni': forms.TextInput(attrs={'class': _FORM_INPUT, 'inputmode': 'numeric'}),
+            'apellido_paterno': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'apellido_materno': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'nombres': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'fecha_nacimiento': forms.DateInput(attrs={'class': _FORM_INPUT, 'type': 'date'}),
+            'sexo': forms.Select(attrs={'class': _FORM_SELECT}),
+            'correo': forms.EmailInput(attrs={'class': _FORM_INPUT}),
+            'celular': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'direccion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 3}),
+            'codigo': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'id_sit_alum': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'situacion_academica': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'tiempo_estudio': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'anio_ingreso': forms.NumberInput(attrs={'class': _FORM_INPUT}),
+            'anio_egreso': forms.NumberInput(attrs={'class': _FORM_INPUT}),
+            'facultad': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'escuela': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'nivel_academico': forms.Select(attrs={'class': _FORM_SELECT}),
+            'tipo_posgrado': forms.Select(attrs={'class': _FORM_SELECT}),
+            'programa_posgrado': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'departamento_nacimiento': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'provincia_nacimiento': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'distrito_nacimiento': forms.TextInput(attrs={'class': _FORM_INPUT}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['tipo_posgrado'].required = False
+        self.fields['tipo_posgrado'].choices = [('', '—')] + list(TIPO_POSGRADO_CHOICES)
+
+    def clean_dni(self) -> str:
+        from .utils import normalize_dni
+
+        dni = normalize_dni(self.cleaned_data.get('dni', ''))
+        if not dni:
+            raise forms.ValidationError('Ingrese un DNI válido.')
+        qs = Egresado.objects.filter(dni=dni)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError('Ya existe un egresado con ese DNI.')
+        return dni
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        nivel = cleaned.get('nivel_academico')
+        if nivel == Egresado.NIVEL_ACADEMICO_POSGRADO:
+            if not (cleaned.get('programa_posgrado') or cleaned.get('escuela') or '').strip():
+                self.add_error(
+                    'programa_posgrado',
+                    'Indique el programa de posgrado o la escuela/programa.',
+                )
+        return cleaned
+
+
+class EgresadoTrayectoriaForm(forms.ModelForm):
+    class Meta:
+        model = EgresadoTrayectoria
+        fields = [
+            'codigo',
+            'id_alumno',
+            'id_sit_alum',
+            'situacion_academica',
+            'anio_ingreso',
+            'anio_egreso',
+            'tiempo_estudio',
+            'facultad',
+            'escuela',
+            'id_gen',
+            'cod_fac',
+            'cod_eap',
+            'id_niv_acad',
+            'nivel_academico',
+            'tipo_posgrado',
+            'programa_posgrado',
+        ]
+        widgets = {
+            'codigo': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'id_alumno': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'id_sit_alum': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'situacion_academica': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'anio_ingreso': forms.NumberInput(attrs={'class': _FORM_INPUT}),
+            'anio_egreso': forms.NumberInput(attrs={'class': _FORM_INPUT}),
+            'tiempo_estudio': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'facultad': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'escuela': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'id_gen': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'cod_fac': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'cod_eap': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'id_niv_acad': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'nivel_academico': forms.Select(attrs={'class': _FORM_SELECT}),
+            'tipo_posgrado': forms.Select(attrs={'class': _FORM_SELECT}),
+            'programa_posgrado': forms.TextInput(attrs={'class': _FORM_INPUT}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['tipo_posgrado'].required = False
+        self.fields['tipo_posgrado'].choices = [('', '—')] + list(TIPO_POSGRADO_CHOICES)
+
+    def _tiene_contenido(self, cleaned: dict) -> bool:
+        for campo in (
+            'codigo',
+            'id_alumno',
+            'id_sit_alum',
+            'situacion_academica',
+            'anio_ingreso',
+            'anio_egreso',
+            'tiempo_estudio',
+            'facultad',
+            'escuela',
+            'id_gen',
+            'cod_fac',
+            'cod_eap',
+            'id_niv_acad',
+            'tipo_posgrado',
+            'programa_posgrado',
+        ):
+            valor = cleaned.get(campo)
+            if valor not in (None, ''):
+                return True
+        return False
+
+    def has_changed(self) -> bool:
+        if self.instance.pk:
+            return super().has_changed()
+        # Evita guardar la fila extra vacía del formset.
+        if not self.is_bound:
+            return False
+        datos = {name: self.data.get(self.add_prefix(name)) for name in self.fields}
+        return self._tiene_contenido(datos)
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        if cleaned.get('DELETE') or not self._tiene_contenido(cleaned):
+            return cleaned
+        escuela = (cleaned.get('escuela') or '').strip()
+        programa = (cleaned.get('programa_posgrado') or '').strip()
+        if not escuela and not programa and not (cleaned.get('codigo') or '').strip():
+            self.add_error(
+                'escuela',
+                'Indique al menos escuela/programa o código.',
+            )
+        nivel = cleaned.get('nivel_academico')
+        if nivel == Egresado.NIVEL_ACADEMICO_POSGRADO and not programa and escuela:
+            cleaned['programa_posgrado'] = escuela
+        return cleaned
+
+
+EgresadoTrayectoriaFormSet = inlineformset_factory(
+    Egresado,
+    EgresadoTrayectoria,
+    form=EgresadoTrayectoriaForm,
+    extra=1,
+    can_delete=True,
+)
+
+
+class UsuarioEscuelaForm(forms.ModelForm):
+    """Alta/edición de usuarios escuela (gestores con alcance restringido)."""
+
+    password1 = forms.CharField(
+        label='Contraseña',
+        required=False,
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+                'placeholder': f'Mínimo {_PASSWORD_MIN_LENGTH} caracteres',
+            }
+        ),
+    )
+    password2 = forms.CharField(
+        label='Confirmar contraseña',
+        required=False,
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+            }
+        ),
+    )
+    programas_permitidos = forms.ModelMultipleChoiceField(
+        label='Escuelas / programas asignados',
+        queryset=None,
+        required=True,
+        widget=forms.SelectMultiple(
+            attrs={
+                'class': f'{_FORM_SELECT} encuesta-multiselect',
+                'size': 12,
+            }
+        ),
+        help_text='Solo podrá crear encuestas y ver resultados para estos programas.',
+    )
+
+    class Meta:
+        model = Gestor
+        fields = ['username', 'first_name', 'last_name', 'email', 'is_active']
+        widgets = {
+            'username': forms.TextInput(attrs={'class': _FORM_INPUT, 'autocomplete': 'off'}),
+            'first_name': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'last_name': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'email': forms.EmailInput(attrs={'class': _FORM_INPUT}),
+            'is_active': forms.CheckboxInput(attrs={'class': 'encuesta-checkbox'}),
+        }
+        labels = {
+            'username': 'Usuario',
+            'first_name': 'Nombres',
+            'last_name': 'Apellidos',
+            'email': 'Correo',
+            'is_active': 'Cuenta activa',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['programas_permitidos'].queryset = ProgramaAcademico.objects.filter(
+            activo=True,
+        ).order_by('nivel', 'tipo_posgrado', 'orden', 'nombre')
+        if self.instance.pk:
+            self.fields['programas_permitidos'].initial = self.instance.programas_permitidos.all()
+            self.fields['password1'].help_text = 'Déjela vacía para no cambiar la contraseña.'
+        else:
+            self.fields['password1'].required = True
+            self.fields['password2'].required = True
+
+    def clean_password1(self) -> str:
+        password1 = self.cleaned_data.get('password1', '') or ''
+        if not password1:
+            if self.instance.pk:
+                return ''
+            raise forms.ValidationError('Ingrese una contraseña.')
+        if len(password1) < _PASSWORD_MIN_LENGTH:
+            raise forms.ValidationError(
+                f'La contraseña debe tener al menos {_PASSWORD_MIN_LENGTH} caracteres.'
+            )
+        return password1
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        password1 = cleaned.get('password1') or ''
+        password2 = cleaned.get('password2') or ''
+        if password1 or password2 or not self.instance.pk:
+            if password1 != password2:
+                self.add_error('password2', 'Las contraseñas no coinciden.')
+        return cleaned
+
+    def save(self, commit=True):
+        usuario: Gestor = super().save(commit=False)
+        usuario.es_usuario_escuela = True
+        usuario.es_administrador = False
+        password = self.cleaned_data.get('password1') or ''
+        if password:
+            usuario.set_password(password)
+        if commit:
+            usuario.save()
+            usuario.programas_permitidos.set(self.cleaned_data['programas_permitidos'])
+        return usuario
+
+
 class GestorAuthenticationForm(AuthenticationForm):
     username = forms.CharField(
         label='Usuario',
@@ -161,55 +571,31 @@ class EgresadoDNForm(forms.Form):
 
 
 class EgresadoPerfilForm(forms.ModelForm):
+    """Solo campos que el egresado puede actualizar desde el portal."""
+
     class Meta:
         model = Egresado
         fields = [
-            'apellido_paterno',
-            'apellido_materno',
-            'nombres',
-            'fecha_nacimiento',
             'correo',
             'celular',
-            'sexo',
-            'codigo',
-            'anio_ingreso',
-            'anio_egreso',
-            'facultad',
-            'escuela',
             'departamento_nacimiento',
             'provincia_nacimiento',
             'distrito_nacimiento',
             'direccion',
         ]
         widgets = {
-            'apellido_paterno': forms.TextInput(),
-            'apellido_materno': forms.TextInput(),
-            'nombres': forms.TextInput(),
-            'fecha_nacimiento': forms.DateInput(attrs={'type': 'date'}),
             'correo': forms.EmailInput(),
             'celular': forms.TextInput(),
-            'sexo': forms.Select(),
-            'codigo': forms.TextInput(),
-            'anio_ingreso': forms.NumberInput(),
-            'anio_egreso': forms.NumberInput(),
-            'facultad': forms.TextInput(),
-            'escuela': forms.TextInput(),
             'departamento_nacimiento': forms.TextInput(),
             'provincia_nacimiento': forms.TextInput(),
             'distrito_nacimiento': forms.TextInput(),
             'direccion': forms.Textarea(attrs={'rows': 3}),
         }
-        labels = {
-            'anio_ingreso': 'Año de ingreso',
-            'anio_egreso': 'Año de egreso',
-        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field_name, field in self.fields.items():
-            if isinstance(field.widget, forms.Select):
-                css_class = 'egresado-form__select'
-            elif isinstance(field.widget, forms.Textarea):
+            if isinstance(field.widget, forms.Textarea):
                 css_class = 'egresado-form__textarea'
             else:
                 css_class = 'egresado-form__input'
@@ -250,21 +636,24 @@ class EncuestaForm(forms.ModelForm):
 
     class Meta:
         model = Encuesta
-        fields = ['titulo', 'descripcion', 'nivel', 'permite_edicion_egresado']
+        fields = ['titulo', 'descripcion', 'nivel', 'permite_edicion_egresado', 'es_obligatoria']
         widgets = {
             'titulo': forms.TextInput(attrs={'class': _FORM_INPUT}),
             'descripcion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 4}),
             'nivel': forms.RadioSelect(attrs={'class': 'encuesta-nivel-radio'}),
             'permite_edicion_egresado': forms.CheckboxInput(attrs={'class': 'encuesta-checkbox'}),
+            'es_obligatoria': forms.CheckboxInput(attrs={'class': 'encuesta-checkbox'}),
         }
         labels = {
             'nivel': '¿Para quién es la encuesta?',
             'permite_edicion_egresado': 'Permitir que el egresado edite sus respuestas',
+            'es_obligatoria': 'Encuesta obligatoria (requerida para bolsa laboral y constancia)',
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, gestor=None, **kwargs):
+        self.gestor = gestor
         super().__init__(*args, **kwargs)
-        self.fields['carreras_pregrado'].choices = choices_carreras_pregrado()
+        self.fields['carreras_pregrado'].choices = self._choices_carreras_filtradas()
 
         tipo = None
         if self.is_bound:
@@ -272,9 +661,9 @@ class EncuestaForm(forms.ModelForm):
         elif self.instance.pk:
             tipo = self.instance.tipo_posgrado
         if tipo:
-            self.fields['programas_posgrado'].choices = choices_programas_por_tipo(tipo)
+            self.fields['programas_posgrado'].choices = self._choices_programas_filtradas(tipo)
         else:
-            self.fields['programas_posgrado'].choices = choices_programas_por_tipo(
+            self.fields['programas_posgrado'].choices = self._choices_programas_filtradas(
                 Encuesta.TIPO_POSGRADO_MAESTRIA
             )
 
@@ -283,9 +672,45 @@ class EncuestaForm(forms.ModelForm):
             self.fields['tipo_posgrado'].initial = self.instance.tipo_posgrado or ''
             self.fields['programas_posgrado'].initial = self.instance.programas_posgrado or []
 
+    def _nombres_permitidos(self) -> set[str]:
+        from .utils import normalizar_escuela
+
+        if not self.gestor or not getattr(self.gestor, 'acceso_restringido_escuela', False):
+            return set()
+        return self.gestor.nombres_programas_permitidos()
+
+    def _choices_carreras_filtradas(self):
+        from .utils import normalizar_escuela
+
+        choices = choices_carreras_pregrado()
+        permitidos = self._nombres_permitidos()
+        if not permitidos:
+            return choices
+        return [
+            (valor, etiqueta)
+            for valor, etiqueta in choices
+            if normalizar_escuela(resolver_nombre_escuela(valor) or valor) in permitidos
+        ]
+
+    def _choices_programas_filtradas(self, tipo: str):
+        from .utils import normalizar_escuela
+
+        choices = choices_programas_por_tipo(tipo)
+        permitidos = self._nombres_permitidos()
+        if not permitidos:
+            return choices
+        return [
+            (valor, etiqueta)
+            for valor, etiqueta in choices
+            if normalizar_escuela(resolver_nombre_programa(tipo, valor) or valor) in permitidos
+        ]
+
     def clean(self):
         cleaned = super().clean()
         nivel = cleaned.get('nivel')
+        from .utils import normalizar_escuela
+
+        permitidos = self._nombres_permitidos()
 
         if nivel == Encuesta.NIVEL_PREGRADO:
             carreras_raw = cleaned.get('carreras_pregrado') or []
@@ -294,6 +719,12 @@ class EncuestaForm(forms.ModelForm):
                 nombre = resolver_nombre_escuela(valor) or valor
                 if not escuela_es_valida(nombre):
                     self.add_error('carreras_pregrado', f'Carrera no válida: {valor}')
+                    continue
+                if permitidos and normalizar_escuela(nombre) not in permitidos:
+                    self.add_error(
+                        'carreras_pregrado',
+                        f'No tiene permiso para la carrera: {nombre}',
+                    )
                     continue
                 carreras.append(nombre)
             if not carreras:
@@ -315,6 +746,12 @@ class EncuestaForm(forms.ModelForm):
                 nombre = resolver_nombre_programa(tipo, valor) or valor
                 if not programa_es_valido(tipo, nombre):
                     self.add_error('programas_posgrado', f'Programa no válido: {valor}')
+                    continue
+                if permitidos and normalizar_escuela(nombre) not in permitidos:
+                    self.add_error(
+                        'programas_posgrado',
+                        f'No tiene permiso para el programa: {nombre}',
+                    )
                     continue
                 programas.append(nombre)
             if not programas:
@@ -344,7 +781,7 @@ class PreguntaForm(forms.ModelForm):
         model = Pregunta
         fields = ['titulo', 'tipo', 'texto_maximo', 'obligatoria', 'alcance', 'escuela']
         widgets = {
-            'titulo': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'titulo': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 3}),
             'tipo': forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_tipo'}),
             'texto_maximo': forms.NumberInput(attrs={'class': _FORM_INPUT, 'min': 1}),
             'obligatoria': forms.CheckboxInput(),
@@ -400,10 +837,11 @@ class OpcionPreguntaForm(forms.ModelForm):
         model = OpcionPregunta
         fields = ['texto']
         widgets = {
-            'texto': forms.TextInput(
+            'texto': forms.Textarea(
                 attrs={
-                    'class': f'{_FORM_INPUT} encuesta-opcion-texto',
+                    'class': f'{_FORM_TEXTAREA} encuesta-opcion-texto',
                     'placeholder': 'Texto de la opción',
+                    'rows': 2,
                     'list': 'opciones-sugerencias',
                     'autocomplete': 'off',
                 }
@@ -470,10 +908,11 @@ class FilaMatrizPreguntaForm(forms.ModelForm):
         model = FilaMatrizPregunta
         fields = ['texto']
         widgets = {
-            'texto': forms.TextInput(
+            'texto': forms.Textarea(
                 attrs={
-                    'class': f'{_FORM_INPUT} encuesta-fila-texto',
+                    'class': f'{_FORM_TEXTAREA} encuesta-fila-texto',
                     'placeholder': 'Descripción del ítem a calificar',
+                    'rows': 2,
                 }
             ),
         }
@@ -563,19 +1002,19 @@ class EncuestaPublicarForm(forms.Form):
         return cleaned
 
 
-class ReglaOcultacionForm(forms.Form):
+class ReglaVisibilidadForm(forms.Form):
     pregunta_disparadora = forms.ModelChoiceField(
         label='Pregunta disparadora',
         queryset=Pregunta.objects.none(),
         widget=forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_pregunta_disparadora'}),
     )
     opcion = forms.ModelChoiceField(
-        label='Opción que activa la ocultación',
+        label='Opción que activa la visualización',
         queryset=OpcionPregunta.objects.none(),
         widget=forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_opcion_disparadora'}),
     )
-    preguntas_ocultas = forms.ModelMultipleChoiceField(
-        label='Preguntas a ocultar',
+    preguntas_visibles = forms.ModelMultipleChoiceField(
+        label='Preguntas a mostrar',
         queryset=Pregunta.objects.none(),
         widget=forms.CheckboxSelectMultiple(attrs={'class': 'encuesta-reglas-checklist'}),
         required=True,
@@ -593,7 +1032,7 @@ class ReglaOcultacionForm(forms.Form):
             pregunta__encuesta=encuesta,
             pregunta__tipo=Pregunta.TIPO_SELECCION_UNICA,
         ).select_related('pregunta').order_by('pregunta__orden', 'orden', 'pk')
-        self.fields['preguntas_ocultas'].queryset = Pregunta.objects.filter(
+        self.fields['preguntas_visibles'].queryset = Pregunta.objects.filter(
             encuesta=encuesta,
         ).order_by('orden', 'pk')
 
@@ -601,28 +1040,28 @@ class ReglaOcultacionForm(forms.Form):
         cleaned = super().clean()
         disparadora = cleaned.get('pregunta_disparadora')
         opcion = cleaned.get('opcion')
-        ocultas = cleaned.get('preguntas_ocultas')
+        visibles = cleaned.get('preguntas_visibles')
         if not disparadora or not opcion:
             return cleaned
         if opcion.pregunta_id != disparadora.pk:
             self.add_error('opcion', 'La opción no pertenece a la pregunta seleccionada.')
             return cleaned
-        if ReglaOcultacionPregunta.objects.filter(
+        if ReglaVisibilidadPregunta.objects.filter(
             pregunta_disparadora=disparadora,
             opcion=opcion,
         ).exists():
             self.add_error('opcion', 'Ya existe una regla para esta opción.')
-        if ocultas:
-            for pregunta in ocultas:
+        if visibles:
+            for pregunta in visibles:
                 if pregunta.pk == disparadora.pk:
                     self.add_error(
-                        'preguntas_ocultas',
-                        'No puede ocultar la pregunta disparadora.',
+                        'preguntas_visibles',
+                        'No puede incluir la pregunta disparadora.',
                     )
                     break
                 if pregunta.orden <= disparadora.orden:
                     self.add_error(
-                        'preguntas_ocultas',
+                        'preguntas_visibles',
                         f'«{pregunta.titulo}» debe estar después de la pregunta disparadora.',
                     )
                     break
@@ -665,6 +1104,17 @@ class ConfiguracionLoginEgresadoForm(forms.Form):
             }
         ),
         help_text='Separadas por coma. Se usan solo si no hay catálogo desde SQL Server.',
+    )
+    anio_egreso_desde = forms.IntegerField(
+        label='Año de egreso desde (indicadores de cobertura)',
+        required=True,
+        min_value=1950,
+        max_value=2100,
+        widget=forms.NumberInput(attrs={'class': _FORM_INPUT}),
+        help_text=(
+            'En indicadores solo se cuentan alumnos con año de egreso (Anio_Egre) '
+            'mayor o igual a este valor.'
+        ),
     )
 
     def __init__(self, *args, situaciones_catalogo=None, **kwargs):

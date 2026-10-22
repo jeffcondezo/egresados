@@ -1,7 +1,7 @@
 {% extends "maestro/gestor_dashboard_base.html" %}
 {% block dashboard_title %}Gestores · Configuración login egresados{% endblock %}
 {% block dashboard_heading %}Configuración de login de egresados{% endblock %}
-{% block dashboard_subtitle %}Defina qué situaciones de alumno (Id_Sit_Alum) se aceptan al validar un DNI en SQL Server.{% endblock %}
+{% block dashboard_subtitle %}Defina situaciones de alumno para el login y el año mínimo de egreso para indicadores de cobertura.{% endblock %}
 {% block dashboard_breadcrumb %}
 <nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
     <a href="{% url 'maestro:gestor_panel' %}">Inicio</a>
@@ -59,6 +59,17 @@
             {% endif %}
         </div>
         {% endif %}
+
+        <div class="egresado-form__field">
+            <label class="egresado-form__label" for="{{ form.anio_egreso_desde.id_for_label }}">{{ form.anio_egreso_desde.label }}</label>
+            {{ form.anio_egreso_desde }}
+            {% if form.anio_egreso_desde.help_text %}
+            <p class="egresado-card__text">{{ form.anio_egreso_desde.help_text }}</p>
+            {% endif %}
+            {% if form.anio_egreso_desde.errors %}
+            <div class="egresado-form__error">{{ form.anio_egreso_desde.errors.0 }}</div>
+            {% endif %}
+        </div>
 
         <div class="egresado-form__actions">
             <button type="submit" class="egresado-btn egresado-btn--primary">Guardar configuración</button>

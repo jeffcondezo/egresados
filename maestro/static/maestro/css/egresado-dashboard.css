@@ -368,6 +368,8 @@ body.egresado-dashboard-body {
   text-decoration: none;
   font-weight: 700;
   border: 1px solid transparent;
+  cursor: pointer;
+  font: inherit;
 }
 
 .egresado-btn--primary {
@@ -390,6 +392,49 @@ body.egresado-dashboard-body {
 .egresado-btn--large {
   padding: 0.9rem 1.25rem;
   white-space: nowrap;
+}
+
+.egresado-constancia-opciones {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.egresado-constancia-opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--dash-line);
+  border-radius: 12px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.egresado-constancia-opcion:has(input:checked) {
+  border-color: var(--dash-accent);
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.18);
+}
+
+.egresado-constancia-opcion input {
+  margin-top: 0.25rem;
+  accent-color: var(--dash-accent);
+}
+
+.egresado-constancia-opcion__body {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.egresado-constancia-opcion__titulo {
+  font-weight: 700;
+  color: var(--dash-text);
+}
+
+.egresado-constancia-opcion__meta {
+  font-size: 0.9rem;
+  color: var(--dash-muted);
 }
 
 .egresado-actions {

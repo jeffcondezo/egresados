@@ -1,8 +1,9 @@
 (function () {
-    var form = document.querySelector('.encuesta-respuesta-form');
-    if (!form) return;
+    var root = document.querySelector('.encuesta-respuesta-form')
+        || document.querySelector('.encuesta-visibilidad-root');
+    if (!root) return;
 
-    var elReglas = document.getElementById('reglas-ocultacion-data');
+    var elReglas = document.getElementById('reglas-visibilidad-data');
     if (!elReglas) return;
 
     var reglas = [];
@@ -12,7 +13,7 @@
         return;
     }
 
-    var tarjetas = form.querySelectorAll('[data-pregunta-id]');
+    var tarjetas = root.querySelectorAll('[data-pregunta-id]');
     var tarjetaPorId = {};
     tarjetas.forEach(function (el) {
         tarjetaPorId[el.getAttribute('data-pregunta-id')] = el;
@@ -30,27 +31,38 @@
         });
     }
 
-    function evaluarOcultas() {
-        var ocultas = {};
+    function preguntasCondicionales() {
+        var condicionales = {};
         reglas.forEach(function (regla) {
-            var select = form.querySelector(
+            regla.preguntas_visibles_ids.forEach(function (id) {
+                condicionales[String(id)] = true;
+            });
+        });
+        return condicionales;
+    }
+
+    function evaluarVisibles() {
+        var visibles = {};
+        reglas.forEach(function (regla) {
+            var select = root.querySelector(
                 'select[name="pregunta_' + regla.pregunta_disparadora_id + '"]'
             );
             if (!select || !select.value) return;
             if (parseInt(select.value, 10) === regla.opcion_id) {
-                regla.preguntas_ocultas_ids.forEach(function (id) {
-                    ocultas[String(id)] = true;
+                regla.preguntas_visibles_ids.forEach(function (id) {
+                    visibles[String(id)] = true;
                 });
             }
         });
-        return ocultas;
+        return visibles;
     }
 
     function aplicarVisibilidad() {
-        var ocultas = evaluarOcultas();
+        var condicionales = preguntasCondicionales();
+        var visibles = evaluarVisibles();
         Object.keys(tarjetaPorId).forEach(function (id) {
             var tarjeta = tarjetaPorId[id];
-            var debeOcultar = !!ocultas[id];
+            var debeOcultar = !!condicionales[id] && !visibles[id];
             if (debeOcultar) {
                 if (!tarjeta.classList.contains('encuesta-respuesta-card--oculta')) {
                     limpiarCampos(tarjeta);
@@ -64,7 +76,7 @@
         });
     }
 
-    form.querySelectorAll('select.encuesta-disparador-select').forEach(function (select) {
+    root.querySelectorAll('select.encuesta-disparador-select').forEach(function (select) {
         select.addEventListener('change', aplicarVisibilidad);
     });
 

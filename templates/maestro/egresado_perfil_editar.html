@@ -1,12 +1,12 @@
 {% extends "maestro/egresado_dashboard_base.html" %}
 {% block dashboard_title %}Egresados · Editar perfil{% endblock %}
-{% block dashboard_heading %}Editar perfil{% endblock %}
-{% block dashboard_subtitle %}Actualice sus datos personales, académicos y de procedencia.{% endblock %}
+{% block dashboard_heading %}Editar contacto y procedencia{% endblock %}
+{% block dashboard_subtitle %}Solo puede actualizar correo, celular, lugar de nacimiento y dirección. El resto de datos es de solo lectura.{% endblock %}
 {% block dashboard_content %}
 <section class="egresado-grid">
     <article class="egresado-card egresado-card--wide">
         <div class="egresado-card__header">
-            <h3 class="egresado-card__title">Formulario de edición</h3>
+            <h3 class="egresado-card__title">Datos editables</h3>
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_perfil' %}">Volver al perfil</a>
         </div>
 

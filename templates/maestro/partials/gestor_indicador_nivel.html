@@ -1,0 +1,30 @@
+<article class="egresado-card">
+    <h3 class="egresado-card__title">{{ ind.etiqueta }}</h3>
+    <p class="egresado-card__text">
+        Total en SQL Server (rango): <strong>{{ ind.total_sql }}</strong>
+    </p>
+
+    <div class="gestor-indicador-metric">
+        <p class="gestor-indicador-metric__label">Registro en el portal</p>
+        <p class="gestor-indicador-metric__value">{{ ind.pct_registrados }}%</p>
+        <p class="egresado-card__text">
+            Registrados: <strong>{{ ind.registrados }}</strong>
+            · Sin registrar: <strong>{{ ind.no_registrados }}</strong>
+        </p>
+        <div class="gestor-indicador-bar" aria-hidden="true">
+            <span class="gestor-indicador-bar__fill" style="width: {{ ind.pct_registrados }}%;"></span>
+        </div>
+    </div>
+
+    <div class="gestor-indicador-metric" style="margin-top:1.25rem;">
+        <p class="gestor-indicador-metric__label">Encuestas obligatorias (solo registrados)</p>
+        <p class="gestor-indicador-metric__value">{{ ind.pct_encuestas_ok }}%</p>
+        <p class="egresado-card__text">
+            Al día: <strong>{{ ind.registrados_encuestas_ok }}</strong>
+            · Con pendientes: <strong>{{ ind.registrados_encuestas_pendientes }}</strong>
+        </p>
+        <div class="gestor-indicador-bar gestor-indicador-bar--alt" aria-hidden="true">
+            <span class="gestor-indicador-bar__fill" style="width: {{ ind.pct_encuestas_ok }}%;"></span>
+        </div>
+    </div>
+</article>

@@ -42,6 +42,17 @@
             </div>
             <div class="egresado-form__field egresado-form__field--wide">
                 <label class="encuesta-preview-check">
+                    {{ form.es_obligatoria }}
+                    {{ form.es_obligatoria.label }}
+                </label>
+                <p class="egresado-card__text">
+                    Si está marcada, el egresado debe completarla antes de usar la bolsa laboral o descargar la constancia.
+                    Si no hay encuestas obligatorias pendientes, tendrá acceso automático.
+                </p>
+                {% if form.es_obligatoria.errors %}<div class="egresado-form__error">{{ form.es_obligatoria.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="encuesta-preview-check">
                     {{ form.permite_edicion_egresado }}
                     {{ form.permite_edicion_egresado.label }}
                 </label>
@@ -113,7 +124,7 @@
     </div>
     {% endif %}
 
-    {% if encuesta.es_editable and preguntas %}
+    {% if encuesta.es_editable and preguntas and not user.acceso_restringido_escuela %}
     <div class="egresado-form__actions encuesta-publish-actions">
         <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_publicar' encuesta.pk %}">
             Publicar encuesta

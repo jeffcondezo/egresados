@@ -4,6 +4,7 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import (
     ConfiguracionLoginEgresado,
     Egresado,
+    EgresadoTrayectoria,
     Encuesta,
     EventoAuditoriaEncuesta,
     FilaMatrizPregunta,
@@ -13,7 +14,7 @@ from .models import (
     Pregunta,
     ProgramaAcademico,
     PublicacionBolsaLaboral,
-    ReglaOcultacionPregunta,
+    ReglaVisibilidadPregunta,
     RespuestaEncuesta,
     RespuestaMatriz,
     RespuestaPregunta,
@@ -73,7 +74,7 @@ class RespuestaEncuestaAdmin(admin.ModelAdmin):
 
 @admin.register(Encuesta)
 class EncuestaAdmin(admin.ModelAdmin):
-    list_display = ('titulo', 'nivel', 'estado', 'alcance', 'escuela', 'creado_por', 'actualizado_en')
+    list_display = ('titulo', 'nivel', 'estado', 'es_obligatoria', 'alcance', 'escuela', 'creado_por', 'actualizado_en')
     list_filter = ('estado', 'alcance', 'nivel')
     search_fields = ('titulo', 'descripcion', 'escuela')
     inlines = [PreguntaInline]
@@ -86,27 +87,35 @@ class PreguntaAdmin(admin.ModelAdmin):
     inlines = [OpcionPreguntaInline, FilaMatrizPreguntaInline]
 
 
-@admin.register(ReglaOcultacionPregunta)
-class ReglaOcultacionPreguntaAdmin(admin.ModelAdmin):
+@admin.register(ReglaVisibilidadPregunta)
+class ReglaVisibilidadPreguntaAdmin(admin.ModelAdmin):
     list_display = ('encuesta', 'pregunta_disparadora', 'opcion')
     list_filter = ('encuesta',)
-    filter_horizontal = ('preguntas_ocultas',)
+    filter_horizontal = ('preguntas_visibles',)
 
 
 @admin.register(Gestor)
 class GestorAdmin(BaseUserAdmin):
-    list_display = BaseUserAdmin.list_display + ('es_administrador',)
+    list_display = BaseUserAdmin.list_display + ('es_administrador', 'es_usuario_escuela')
+    list_filter = BaseUserAdmin.list_filter + ('es_administrador', 'es_usuario_escuela')
     fieldsets = BaseUserAdmin.fieldsets + (
-        ('Rol', {'fields': ('es_administrador',)}),
+        ('Rol', {'fields': ('es_administrador', 'es_usuario_escuela', 'programas_permitidos')}),
     )
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ('Rol', {'fields': ('es_administrador',)}),
+        ('Rol', {'fields': ('es_administrador', 'es_usuario_escuela')}),
     )
+    filter_horizontal = ('programas_permitidos', 'groups', 'user_permissions')
 
 
 @admin.register(ConfiguracionLoginEgresado)
 class ConfiguracionLoginEgresadoAdmin(admin.ModelAdmin):
-    list_display = ('id', 'situaciones_alumno_permitidas', 'actualizado_en', 'actualizado_por')
+    list_display = (
+        'id',
+        'situaciones_alumno_permitidas',
+        'anio_egreso_desde',
+        'actualizado_en',
+        'actualizado_por',
+    )
     readonly_fields = ('actualizado_en',)
 
 
@@ -175,6 +184,9 @@ class EgresadoAdmin(admin.ModelAdmin):
                     'anio_egreso',
                     'facultad',
                     'escuela',
+                    'nivel_academico',
+                    'tipo_posgrado',
+                    'programa_posgrado',
                 )
             },
         ),
@@ -189,6 +201,24 @@ class EgresadoAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+
+@admin.register(EgresadoTrayectoria)
+class EgresadoTrayectoriaAdmin(admin.ModelAdmin):
+    list_display = (
+        'egresado',
+        'nivel_academico',
+        'escuela',
+        'tipo_posgrado',
+        'codigo',
+        'id_gen',
+        'cod_fac',
+        'cod_eap',
+        'anio_egreso',
+    )
+    list_filter = ('nivel_academico', 'tipo_posgrado')
+    search_fields = ('egresado__dni', 'codigo', 'escuela', 'facultad', 'cod_fac', 'cod_eap')
+    ordering = ('-anio_egreso', 'pk')
 
 
 @admin.register(EventoAuditoriaEncuesta)

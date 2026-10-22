@@ -1,0 +1,84 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Editar egresado{% endblock %}
+{% block dashboard_heading %}Editar egresado{% endblock %}
+{% block dashboard_subtitle %}Corrija identidad, contacto, datos académicos y trayectorias de {{ egresado.nombre_completo }} (DNI {{ egresado.dni }}).{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Datos del egresado</h3>
+            <p class="egresado-card__text">
+                Use esta pantalla para corregir errores de origen (SQL o carga manual).
+                Los cambios afectan la visibilidad de encuestas.
+            </p>
+        </div>
+        <div>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresado_reset_password' egresado.pk %}">Restablecer contraseña</a>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">Volver al listado</a>
+        </div>
+    </div>
+
+    <form method="post" class="egresado-form" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="egresado-form__errors">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="egresado-form__grid">
+            {% for field in form %}
+            <div class="egresado-form__field{% if field.name == 'direccion' %} egresado-form__field--full{% endif %}">
+                <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}
+                <p class="egresado-form__help">{{ field.help_text }}</p>
+                {% endif %}
+                {% if field.errors %}
+                <div class="egresado-form__errors">{{ field.errors }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <h3 class="egresado-card__title" style="margin-top:1.5rem;">Trayectorias académicas</h3>
+        <p class="egresado-card__text">
+            Cada fila es un estudio reconocido (pregrado o posgrado). Puede agregar, corregir o eliminar.
+        </p>
+        {{ formset.management_form }}
+        {% if formset.non_form_errors %}
+        <div class="egresado-form__errors">{{ formset.non_form_errors }}</div>
+        {% endif %}
+
+        {% for tform in formset %}
+        <div class="egresado-card" style="margin-top:1rem;padding:1rem;">
+            {{ tform.id }}
+            <div class="egresado-form__grid">
+                {% for field in tform %}
+                {% if field.name != 'DELETE' and field.is_hidden == False %}
+                <div class="egresado-form__field">
+                    <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                    <div class="egresado-form__errors">{{ field.errors }}</div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% if tform.instance.pk %}
+            <label class="encuesta-preview-check" style="margin-top:.75rem;">
+                {{ tform.DELETE }} Eliminar esta trayectoria
+            </label>
+            {% endif %}
+            {% if tform.non_field_errors %}
+            <div class="egresado-form__errors">{{ tform.non_field_errors }}</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <div class="egresado-form__actions" style="margin-top:1.25rem;">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar cambios</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

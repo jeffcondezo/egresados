@@ -1,18 +1,19 @@
 {% extends "maestro/egresado_dashboard_base.html" %}
 {% block dashboard_title %}Egresados · Perfil{% endblock %}
 {% block dashboard_heading %}Perfil del egresado{% endblock %}
-{% block dashboard_subtitle %}Revise sus datos personales, académicos y de procedencia.{% endblock %}
+{% block dashboard_subtitle %}Revise sus datos personales y académicos. Solo puede editar contacto y procedencia.{% endblock %}
 {% block dashboard_content %}
 <section class="egresado-profile-hero">
     <div>
         <p class="egresado-profile-hero__eyebrow">Perfil</p>
         <h3 class="egresado-profile-hero__title">{{ egresado.nombre_completo }}</h3>
         <p class="egresado-profile-hero__text">
-            Revise su información registrada y actualice sus datos cuando sea necesario.
+            Los datos académicos e identidad provienen del registro institucional y no se pueden modificar aquí.
+            Puede actualizar correo, celular, lugar de nacimiento y dirección.
         </p>
     </div>
     <a class="egresado-btn egresado-btn--primary egresado-btn--large" href="{% url 'maestro:egresado_perfil_editar' %}">
-        Editar perfil
+        Editar contacto y procedencia
     </a>
 </section>
 
@@ -22,13 +23,16 @@
     <p class="egresado-card__text">
         Puede descargar su constancia de satisfacción y actualización de datos en formato PDF.
         El documento incluye un código QR para verificación pública.
+        {% if trayectorias|length > 1 %}
+        Si tiene más de una carrera o programa, se le pedirá elegir para cuál generar la constancia.
+        {% endif %}
     </p>
     <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:egresado_constancia_descargar' %}">
         Descargar constancia (PDF)
     </a>
     {% else %}
     <p class="egresado-card__text">
-        Para descargar la constancia debe completar todas sus encuestas pendientes.
+        Para descargar la constancia debe completar todas sus encuestas obligatorias pendientes.
     </p>
     <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_encuestas_lista' %}">
         Ver encuestas
@@ -43,10 +47,6 @@
             <div class="egresado-data__item">
                 <span class="egresado-data__label">DNI</span>
                 <p class="egresado-data__value">{{ egresado.dni }}</p>
-            </div>
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Código</span>
-                <p class="egresado-data__value">{{ egresado.codigo|default:"No registrado" }}</p>
             </div>
             <div class="egresado-data__item">
                 <span class="egresado-data__label">Apellido paterno</span>
@@ -76,37 +76,71 @@
                 <span class="egresado-data__label">Correo</span>
                 <p class="egresado-data__value">{{ egresado.correo|default:"No registrado" }}</p>
             </div>
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Dirección</span>
-                <p class="egresado-data__value">{{ egresado.direccion|default:"No registrada" }}</p>
-            </div>
-        </div>
-    </article>
-
-    <article class="egresado-card">
-        <h3 class="egresado-card__title">Datos académicos</h3>
-        <div class="egresado-data">
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Año de ingreso</span>
-                <p class="egresado-data__value">{{ egresado.anio_ingreso|default:"No registrado" }}</p>
-            </div>
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Año de egreso</span>
-                <p class="egresado-data__value">{{ egresado.anio_egreso|default:"No registrado" }}</p>
-            </div>
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Facultad</span>
-                <p class="egresado-data__value">{{ egresado.facultad|default:"No registrada" }}</p>
-            </div>
-            <div class="egresado-data__item">
-                <span class="egresado-data__label">Escuela</span>
-                <p class="egresado-data__value">{{ egresado.escuela|default:"No registrada" }}</p>
-            </div>
         </div>
     </article>
 
     <article class="egresado-card egresado-card--wide">
-        <h3 class="egresado-card__title">Lugar de nacimiento</h3>
+        <h3 class="egresado-card__title">Trayectoria académica</h3>
+        <p class="egresado-card__text">
+            Estudios reconocidos para este egresado (pregrado y/o posgrado). Esta información no es editable.
+        </p>
+        {% if trayectorias %}
+        {% for t in trayectorias %}
+        <div class="egresado-data" style="margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(0,0,0,.08);">
+            <div class="egresado-data__item egresado-data__item--wide">
+                <span class="egresado-data__label">Nivel</span>
+                <p class="egresado-data__value">
+                    {{ t.get_nivel_academico_display }}
+                    {% if t.tipo_posgrado %} · {{ t.tipo_posgrado }}{% endif %}
+                </p>
+            </div>
+            <div class="egresado-data__item">
+                <span class="egresado-data__label">Código</span>
+                <p class="egresado-data__value">{{ t.codigo|default:"—" }}</p>
+            </div>
+            <div class="egresado-data__item">
+                <span class="egresado-data__label">Situación académica</span>
+                <p class="egresado-data__value">
+                    {% if t.situacion_academica %}{{ t.situacion_academica }}{% elif t.id_sit_alum %}{{ t.id_sit_alum }}{% else %}—{% endif %}
+                </p>
+            </div>
+            <div class="egresado-data__item">
+                <span class="egresado-data__label">Facultad</span>
+                <p class="egresado-data__value">{{ t.facultad|default:"—" }}</p>
+            </div>
+            <div class="egresado-data__item">
+                <span class="egresado-data__label">Escuela / programa</span>
+                <p class="egresado-data__value">
+                    {% if t.nivel_academico == 'posgrado' and t.programa_posgrado %}
+                    {{ t.programa_posgrado }}
+                    {% else %}
+                    {{ t.escuela|default:"—" }}
+                    {% endif %}
+                </p>
+            </div>
+            <div class="egresado-data__item">
+                <span class="egresado-data__label">Año de ingreso</span>
+                <p class="egresado-data__value">{{ t.anio_ingreso|default:"—" }}</p>
+            </div>
+            <div class="egresado-data__item">
+                <span class="egresado-data__label">Año de egreso</span>
+                <p class="egresado-data__value">{{ t.anio_egreso|default:"—" }}</p>
+            </div>
+            {% if t.tiempo_estudio %}
+            <div class="egresado-data__item">
+                <span class="egresado-data__label">Tiempo de estudio</span>
+                <p class="egresado-data__value">{{ t.tiempo_estudio }}</p>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="egresado-card__text">No hay trayectoria académica registrada aún.</p>
+        {% endif %}
+    </article>
+
+    <article class="egresado-card egresado-card--wide">
+        <h3 class="egresado-card__title">Lugar de nacimiento y domicilio</h3>
         <div class="egresado-data">
             <div class="egresado-data__item">
                 <span class="egresado-data__label">Departamento</span>
@@ -119,6 +153,10 @@
             <div class="egresado-data__item">
                 <span class="egresado-data__label">Distrito</span>
                 <p class="egresado-data__value">{{ egresado.distrito_nacimiento|default:"No registrado" }}</p>
+            </div>
+            <div class="egresado-data__item egresado-data__item--wide">
+                <span class="egresado-data__label">Dirección</span>
+                <p class="egresado-data__value">{{ egresado.direccion|default:"No registrada" }}</p>
             </div>
         </div>
     </article>

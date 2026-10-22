@@ -1,0 +1,121 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Completar claves SQL{% endblock %}
+{% block dashboard_heading %}Completar Id_Gen / Cod_Fac / Cod_EAP{% endblock %}
+{% block dashboard_subtitle %}
+    Egresados con trayectorias incompletas: se consultan de nuevo en SQL Server y se eliminan duplicados sin clave SQL.
+{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_panel' %}">Inicio</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_egresados_usuarios' %}">Usuarios egresados</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Completar claves SQL</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Trayectorias incompletas</h3>
+            <p class="egresado-card__text">
+                Se listan egresados sin trayectorias o con al menos una trayectoria que no tiene
+                <strong>Id_Gen</strong>, <strong>Cod_Fac</strong> y <strong>Cod_EAP</strong>.
+                Al sincronizar, se reemplazan las trayectorias con los datos de SQL Server
+                (misma lógica que el alta por DNI). Si ya existe una trayectoria completa para
+                la misma escuela/programa, se elimina la incompleta duplicada.
+            </p>
+            <p class="egresado-card__text">
+                Pendientes: <strong>{{ total_incompletos }}</strong>
+                {% if total_incompletos > mostrando %}
+                (mostrando los primeros {{ mostrando }})
+                {% endif %}.
+            </p>
+        </div>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">
+            Volver a usuarios
+        </a>
+    </div>
+
+    {% if total_incompletos %}
+    <form method="post" class="egresado-form" id="form-completar-claves">
+        {% csrf_token %}
+        <input type="hidden" name="todos" id="id_todos" value="1">
+
+        <div class="egresado-actions" style="margin-bottom:1rem;">
+            <button type="submit" class="egresado-btn egresado-btn--primary">
+                Sincronizar todos los pendientes ({{ total_incompletos }})
+            </button>
+            <button
+                type="submit"
+                class="egresado-btn egresado-btn--ghost"
+                onclick="document.getElementById('id_todos').value='0';"
+            >
+                Sincronizar solo seleccionados
+            </button>
+        </div>
+
+        <div class="egresado-table-wrap">
+            <table class="egresado-table">
+                <thead>
+                    <tr>
+                        <th>
+                            <input
+                                type="checkbox"
+                                id="id_seleccionar_todos"
+                                checked
+                                title="Seleccionar todos los visibles"
+                                aria-label="Seleccionar todos los visibles"
+                            >
+                        </th>
+                        <th>DNI</th>
+                        <th>Nombre</th>
+                        <th>Trayectorias</th>
+                        <th>Incompletas</th>
+                        <th>Detalle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas %}
+                    <tr>
+                        <td>
+                            <input
+                                type="checkbox"
+                                name="egresado_id"
+                                value="{{ fila.egresado.pk }}"
+                                class="js-egresado-check"
+                                checked
+                            >
+                        </td>
+                        <td>{{ fila.egresado.dni }}</td>
+                        <td>{{ fila.egresado.nombre_completo }}</td>
+                        <td>{{ fila.n_trayectorias }}</td>
+                        <td>{{ fila.n_incompletas }}</td>
+                        <td>{{ fila.detalle }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+    <script>
+    (function () {
+        var master = document.getElementById('id_seleccionar_todos');
+        if (!master) return;
+        master.addEventListener('change', function () {
+            document.querySelectorAll('.js-egresado-check').forEach(function (el) {
+                el.checked = master.checked;
+            });
+        });
+    })();
+    </script>
+    {% else %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Todo al día</h3>
+        <p class="egresado-empty-state__text">
+            No hay egresados con trayectorias incompletas de Id_Gen / Cod_Fac / Cod_EAP.
+        </p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

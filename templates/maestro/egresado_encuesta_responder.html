@@ -48,7 +48,7 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
     <section class="egresado-grid">
         {% for item in preguntas_items %}
         {% with pregunta=item.pregunta saved=item.saved %}
-        <article class="egresado-card egresado-card--wide encuesta-preview-card encuesta-respuesta-card{% if item.error %} encuesta-respuesta-card--error{% endif %}" data-pregunta-id="{{ pregunta.pk }}">
+        <article class="egresado-card egresado-card--wide encuesta-preview-card encuesta-respuesta-card{% if item.error %} encuesta-respuesta-card--error{% endif %}{% if pregunta.pk in preguntas_condicionales_ids and solo_lectura == False and not modo_edicion and not modo_reenvio %} encuesta-respuesta-card--oculta{% endif %}" data-pregunta-id="{{ pregunta.pk }}"{% if pregunta.pk in preguntas_condicionales_ids and solo_lectura == False and not modo_edicion and not modo_reenvio %} hidden{% endif %}>
             <div class="egresado-card__header">
                 <div>
                     <p class="egresado-hero__eyebrow">Pregunta {{ pregunta.orden }}</p>
@@ -229,8 +229,8 @@ Complete todas las preguntas obligatorias y envíe sus respuestas.
     {% endif %}
 </form>
 {% if not solo_lectura %}
-{{ reglas_json|json_script:"reglas-ocultacion-data" }}
-<script src="{% static 'maestro/js/encuesta-respuesta-condicional.js' %}?v=1"></script>
+{{ reglas_json|json_script:"reglas-visibilidad-data" }}
+<script src="{% static 'maestro/js/encuesta-respuesta-condicional.js' %}?v=3"></script>
 <script src="{% static 'maestro/js/encuesta-respuesta-cursos.js' %}?v=1"></script>
 {% endif %}
 {% else %}

@@ -60,6 +60,12 @@
         <div class="gestor-filter-bar__actions">
             <button type="submit" class="egresado-btn egresado-btn--primary">Buscar</button>
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">Limpiar</a>
+            <a
+                class="egresado-btn egresado-btn--ghost"
+                href="{% url 'maestro:gestor_egresados_usuarios_excel' %}{% if query_string %}?{{ query_string }}{% endif %}"
+            >
+                Descargar Excel
+            </a>
         </div>
     </form>
 </section>
@@ -78,6 +84,16 @@
             <p class="egresado-card__text">0 usuarios en el sistema{% if filtros_aplicados %} con los filtros aplicados{% endif %}.</p>
             {% endif %}
         </div>
+        <a
+            class="egresado-btn egresado-btn--ghost"
+            href="{% url 'maestro:gestor_egresados_usuarios_excel' %}{% if query_string %}?{{ query_string }}{% endif %}"
+        >
+            Descargar Excel{% if total_filtrado %} ({{ total_filtrado }}){% endif %}
+        </a>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_completar_claves_sql' %}">
+            Completar Id_Gen / códigos SQL
+        </a>
+        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_egresado_crear' %}">Nuevo egresado</a>
     </div>
 
     {% if page_obj.paginator.count %}
@@ -109,10 +125,16 @@
                     </td>
                     <td>
                         <a
-                            class="egresado-btn egresado-btn--ghost"
+                            class="egresado-btn egresado-btn--ghost egresado-btn--sm"
+                            href="{% url 'maestro:gestor_egresado_editar' egresado.pk %}"
+                        >
+                            Editar
+                        </a>
+                        <a
+                            class="egresado-btn egresado-btn--ghost egresado-btn--sm"
                             href="{% url 'maestro:gestor_egresado_reset_password' egresado.pk %}"
                         >
-                            Restablecer contraseña
+                            Contraseña
                         </a>
                     </td>
                 </tr>

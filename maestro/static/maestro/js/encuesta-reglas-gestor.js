@@ -4,7 +4,7 @@
 
     var selectDisparadora = document.getElementById('id_pregunta_disparadora');
     var selectOpcion = document.getElementById('id_opcion_disparadora');
-    var containerOcultas = document.getElementById('preguntas-ocultas-container');
+    var containerVisibles = document.getElementById('preguntas-visibles-container');
     var opcionesData = {};
     var posterioresData = {};
 
@@ -37,24 +37,24 @@
         });
     }
 
-    function poblarPreguntasOcultas(preguntaId) {
-        if (!containerOcultas) return;
-        containerOcultas.innerHTML = '';
+    function poblarPreguntasVisibles(preguntaId) {
+        if (!containerVisibles) return;
+        containerVisibles.innerHTML = '';
         var preguntas = posterioresData[preguntaId] || [];
         if (!preguntas.length) {
-            containerOcultas.innerHTML = '<p class="egresado-card__text">No hay preguntas posteriores disponibles.</p>';
+            containerVisibles.innerHTML = '<p class="egresado-card__text">No hay preguntas posteriores disponibles.</p>';
             return;
         }
         preguntas.forEach(function (p) {
             var label = document.createElement('label');
-            label.className = 'encuesta-regla-ocultar-item';
+            label.className = 'encuesta-regla-visible-item';
             var input = document.createElement('input');
             input.type = 'checkbox';
-            input.name = 'preguntas_ocultas';
+            input.name = 'preguntas_visibles';
             input.value = String(p.id);
             label.appendChild(input);
             label.appendChild(document.createTextNode(' #' + p.orden + ' — ' + p.titulo));
-            containerOcultas.appendChild(label);
+            containerVisibles.appendChild(label);
         });
     }
 
@@ -62,11 +62,11 @@
         var preguntaId = selectDisparadora ? selectDisparadora.value : '';
         if (!preguntaId) {
             if (selectOpcion) limpiarSelect(selectOpcion, '— Seleccione una opción —');
-            if (containerOcultas) containerOcultas.innerHTML = '';
+            if (containerVisibles) containerVisibles.innerHTML = '';
             return;
         }
         poblarOpciones(preguntaId);
-        poblarPreguntasOcultas(preguntaId);
+        poblarPreguntasVisibles(preguntaId);
     }
 
     if (selectDisparadora) {

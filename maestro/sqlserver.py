@@ -28,10 +28,10 @@ SQLSERVER_USER = ''
 SQLSERVER_PASSWORD = ''
 
 # --- PRODUCCIÓN (SQL Auth) — comentar bloque LOCAL y descomentar esto ---
-# SQLSERVER_HOST = 'tu-servidor-sql'
-# SQLSERVER_DATABASE = 'egresados'
-# SQLSERVER_USER = 'tu_usuario'
-# SQLSERVER_PASSWORD = 'tu_contraseña'
+#SQLSERVER_HOST = '10.19.14.72'
+#SQLSERVER_DATABASE = 'DB_UNHEVAL'
+#SQLSERVER_USER = 'egresados2'
+#SQLSERVER_PASSWORD = 'Egre*saDos2026'
 
 
 # ---------------------------------------------------------------------------

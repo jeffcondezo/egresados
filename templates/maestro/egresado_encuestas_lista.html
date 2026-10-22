@@ -27,7 +27,13 @@
             <tbody>
                 {% for encuesta in encuestas %}
                 <tr>
-                    <td>{{ encuesta.titulo }}</td>
+                    <td>{{ encuesta.titulo }}
+                        {% if encuesta.es_obligatoria %}
+                        <span class="encuesta-badge encuesta-badge--pendiente">Obligatoria</span>
+                        {% else %}
+                        <span class="encuesta-badge encuesta-badge--alcance">Opcional</span>
+                        {% endif %}
+                    </td>
                     <td>
                         {% if encuesta.pk in encuestas_reenvio_pendientes_ids %}
                         <span class="encuesta-badge encuesta-badge--pendiente">Reenvío pendiente</span>

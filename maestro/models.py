@@ -14,19 +14,78 @@ class Gestor(AbstractUser):
         default=False,
         help_text='Puede acceder a la configuración del sistema.',
     )
+    es_usuario_escuela = models.BooleanField(
+        'Es usuario escuela',
+        default=False,
+        help_text=(
+            'Acceso limitado: solo puede ver encuestas y resultados de las '
+            'escuelas o programas asignados. No puede crear, publicar ni '
+            'despublicar encuestas.'
+        ),
+    )
+    programas_permitidos = models.ManyToManyField(
+        'ProgramaAcademico',
+        blank=True,
+        related_name='gestores_asignados',
+        verbose_name='Programas / escuelas permitidos',
+        help_text='Solo aplica a usuarios escuela. Define para qué carreras o programas puede operar.',
+    )
 
     class Meta:
         verbose_name = 'Gestor'
         verbose_name_plural = 'Gestores'
 
+    @property
+    def acceso_restringido_escuela(self) -> bool:
+        """Administradores no quedan restringidos aunque tengan la marca de usuario escuela."""
+        return bool(self.es_usuario_escuela) and not bool(self.es_administrador)
+
+    def nombres_programas_permitidos(self) -> set[str]:
+        if not self.acceso_restringido_escuela:
+            return set()
+        return {
+            normalizar_escuela(nombre)
+            for nombre in self.programas_permitidos.filter(activo=True).values_list(
+                'nombre', flat=True
+            )
+            if nombre
+        }
+
+    def puede_gestionar_encuesta(self, encuesta: 'Encuesta') -> bool:
+        if not self.acceso_restringido_escuela:
+            return True
+        if encuesta.creado_por_id == self.pk:
+            return True
+        permitidos = self.nombres_programas_permitidos()
+        if not permitidos:
+            return False
+        if encuesta.nivel == Encuesta.NIVEL_PREGRADO:
+            return any(
+                normalizar_escuela(c) in permitidos
+                for c in (encuesta.carreras_pregrado or [])
+            )
+        return any(
+            normalizar_escuela(p) in permitidos
+            for p in (encuesta.programas_posgrado or [])
+        )
+
 
 class ConfiguracionLoginEgresado(models.Model):
     SITUACIONES_DEFAULT = [2, 3, 4, 13, 14]
+    ANIO_EGRESO_DESDE_DEFAULT = 2015
 
     situaciones_alumno_permitidas = models.JSONField(
         'Situaciones de alumno permitidas',
         default=list,
         help_text='Valores de Id_Sit_Alum aceptados para el login de egresados.',
+    )
+    anio_egreso_desde = models.PositiveSmallIntegerField(
+        'Año de egreso desde (indicadores)',
+        default=ANIO_EGRESO_DESDE_DEFAULT,
+        help_text=(
+            'Solo se contabilizan en indicadores de cobertura los alumnos '
+            'con Anio_Egre mayor o igual a este valor.'
+        ),
     )
     actualizado_en = models.DateTimeField('Actualizado en', auto_now=True)
     actualizado_por = models.ForeignKey(
@@ -49,11 +108,17 @@ class ConfiguracionLoginEgresado(models.Model):
     def get_solo(cls) -> 'ConfiguracionLoginEgresado':
         obj, _ = cls.objects.get_or_create(
             pk=1,
-            defaults={'situaciones_alumno_permitidas': cls.SITUACIONES_DEFAULT},
+            defaults={
+                'situaciones_alumno_permitidas': cls.SITUACIONES_DEFAULT,
+                'anio_egreso_desde': cls.ANIO_EGRESO_DESDE_DEFAULT,
+            },
         )
         if not obj.situaciones_alumno_permitidas:
             obj.situaciones_alumno_permitidas = cls.SITUACIONES_DEFAULT
             obj.save(update_fields=['situaciones_alumno_permitidas'])
+        if not obj.anio_egreso_desde:
+            obj.anio_egreso_desde = cls.ANIO_EGRESO_DESDE_DEFAULT
+            obj.save(update_fields=['anio_egreso_desde'])
         return obj
 
     def situaciones_como_texto(self) -> list[str]:
@@ -231,6 +296,77 @@ class Egresado(models.Model):
             return False
         return check_password(raw_password, self.password)
 
+    def perfiles_academicos(self) -> list[dict]:
+        """
+        Perfiles para filtrar encuestas: trayectorias SQL si existen;
+        si no, el perfil plano del egresado (compatibilidad).
+        """
+        trayectorias = list(self.trayectorias.all())
+        if trayectorias:
+            return [
+                {
+                    'nivel_academico': t.nivel_academico,
+                    'escuela': t.escuela,
+                    'tipo_posgrado': t.tipo_posgrado,
+                    'programa_posgrado': t.programa_posgrado,
+                }
+                for t in trayectorias
+            ]
+        return [
+            {
+                'nivel_academico': self.nivel_academico,
+                'escuela': self.escuela,
+                'tipo_posgrado': self.tipo_posgrado,
+                'programa_posgrado': self.programa_posgrado,
+            }
+        ]
+
+
+class EgresadoTrayectoria(models.Model):
+    """Programa/carrera del egresado obtenido desde SQL Server (uno o varios)."""
+
+    egresado = models.ForeignKey(
+        Egresado,
+        on_delete=models.CASCADE,
+        related_name='trayectorias',
+        verbose_name='Egresado',
+    )
+    codigo = models.CharField('Código alumno', max_length=30, blank=True)
+    id_alumno = models.CharField('Id. alumno SQL', max_length=30, blank=True)
+    id_sit_alum = models.CharField('Id. situación académica', max_length=10, blank=True)
+    situacion_academica = models.CharField('Situación académica', max_length=120, blank=True)
+    anio_ingreso = models.PositiveSmallIntegerField('Año de ingreso', blank=True, null=True)
+    anio_egreso = models.PositiveSmallIntegerField('Año de egreso', blank=True, null=True)
+    tiempo_estudio = models.CharField('Tiempo de estudio', max_length=80, blank=True)
+    facultad = models.CharField('Facultad', max_length=180, blank=True)
+    escuela = models.CharField('Escuela / programa', max_length=180, blank=True)
+    id_gen = models.CharField('Id. generación SQL', max_length=10, blank=True)
+    cod_fac = models.CharField('Código facultad SQL', max_length=10, blank=True)
+    cod_eap = models.CharField('Código escuela/programa SQL', max_length=10, blank=True)
+    id_niv_acad = models.CharField('Id. nivel académico SQL', max_length=5, blank=True)
+    nivel_academico = models.CharField(
+        'Nivel académico',
+        max_length=20,
+        choices=Egresado.NIVEL_ACADEMICO_CHOICES,
+        default=Egresado.NIVEL_ACADEMICO_PREGRADO,
+    )
+    tipo_posgrado = models.CharField('Tipo de posgrado', max_length=30, blank=True)
+    programa_posgrado = models.CharField('Programa de posgrado', max_length=180, blank=True)
+
+    class Meta:
+        verbose_name = 'Trayectoria académica'
+        verbose_name_plural = 'Trayectorias académicas'
+        ordering = ['-anio_egreso', 'pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['egresado', 'codigo', 'id_alumno', 'escuela'],
+                name='uniq_egresado_trayectoria_codigo_escuela',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.egresado.dni} · {self.escuela or self.codigo or self.pk}'
+
 
 class Encuesta(models.Model):
     ESTADO_BORRADOR = 'borrador'
@@ -292,6 +428,14 @@ class Encuesta(models.Model):
         default=False,
         help_text='Si está activo, el egresado puede modificar sus respuestas mientras la encuesta esté publicada.',
     )
+    es_obligatoria = models.BooleanField(
+        'Encuesta obligatoria',
+        default=True,
+        help_text=(
+            'Si está activa, el egresado debe completarla antes de acceder a la bolsa laboral '
+            'y descargar la constancia.'
+        ),
+    )
     creado_por = models.ForeignKey(
         Gestor,
         on_delete=models.SET_NULL,
@@ -330,14 +474,19 @@ class Encuesta(models.Model):
                 return False
         return True
 
-    def _cumple_audiencia_encuesta(self, egresado: 'Egresado') -> bool:
+    def _cumple_audiencia_perfil(self, perfil: dict) -> bool:
+        nivel = perfil.get('nivel_academico') or ''
+        escuela = perfil.get('escuela') or ''
+        tipo_posgrado = perfil.get('tipo_posgrado') or ''
+        programa_posgrado = perfil.get('programa_posgrado') or ''
+
         if self.nivel == self.NIVEL_PREGRADO:
             carreras = self.carreras_pregrado or []
             if not carreras:
                 return True
-            if egresado.nivel_academico != Egresado.NIVEL_ACADEMICO_PREGRADO:
+            if nivel != Egresado.NIVEL_ACADEMICO_PREGRADO:
                 return False
-            escuela_egresado = normalizar_escuela(egresado.escuela)
+            escuela_egresado = normalizar_escuela(escuela)
             carreras_norm = {normalizar_escuela(c) for c in carreras}
             return bool(escuela_egresado) and escuela_egresado in carreras_norm
 
@@ -345,30 +494,62 @@ class Encuesta(models.Model):
             programas = self.programas_posgrado or []
             if not programas and not self.tipo_posgrado:
                 return True
-            if egresado.nivel_academico != Egresado.NIVEL_ACADEMICO_POSGRADO:
+            # En trayectorias mal clasificadas el nombre del programa suele estar en escuela.
+            nombre_programa = (programa_posgrado or escuela or '').strip()
+            nombre_norm = normalizar_escuela(nombre_programa)
+            if programas:
+                programas_norm = {normalizar_escuela(p) for p in programas}
+                if nombre_norm and nombre_norm in programas_norm:
+                    if (
+                        self.tipo_posgrado
+                        and tipo_posgrado
+                        and tipo_posgrado != self.tipo_posgrado
+                    ):
+                        return False
+                    return True
+            if nivel != Egresado.NIVEL_ACADEMICO_POSGRADO:
                 return False
-            if self.tipo_posgrado and egresado.tipo_posgrado != self.tipo_posgrado:
+            if self.tipo_posgrado and tipo_posgrado and tipo_posgrado != self.tipo_posgrado:
                 return False
+            if self.tipo_posgrado and not tipo_posgrado:
+                # Sin tipo en perfil: solo acepta si no hay lista de programas
+                # o ya se validó por nombre arriba.
+                if programas:
+                    return False
             if not programas:
                 return True
-            return egresado.programa_posgrado in programas
+            return False
 
         return True
 
-    def _cumple_alcance_publicacion(self, egresado: 'Egresado') -> bool:
+    def _cumple_alcance_perfil(self, perfil: dict) -> bool:
         if self.alcance == self.ALCANCE_TODOS:
             return True
         if self.alcance != self.ALCANCE_ESCUELA:
             return False
         escuela_encuesta = normalizar_escuela(self.escuela)
-        escuela_egresado = normalizar_escuela(egresado.escuela)
+        escuela_egresado = normalizar_escuela(perfil.get('escuela') or '')
         return bool(escuela_encuesta) and escuela_encuesta == escuela_egresado
+
+    def _cumple_audiencia_encuesta(self, egresado: 'Egresado') -> bool:
+        return any(
+            self._cumple_audiencia_perfil(perfil)
+            for perfil in egresado.perfiles_academicos()
+        )
+
+    def _cumple_alcance_publicacion(self, egresado: 'Egresado') -> bool:
+        return any(
+            self._cumple_alcance_perfil(perfil)
+            for perfil in egresado.perfiles_academicos()
+        )
 
     def visible_para_egresado(self, egresado: 'Egresado') -> bool:
         if self.estado != self.ESTADO_PUBLICADA:
             return False
-        return self._cumple_audiencia_encuesta(egresado) and self._cumple_alcance_publicacion(
-            egresado
+        perfiles = egresado.perfiles_academicos()
+        return any(
+            self._cumple_audiencia_perfil(perfil) and self._cumple_alcance_perfil(perfil)
+            for perfil in perfiles
         )
 
     @property
@@ -434,7 +615,7 @@ class Pregunta(models.Model):
         verbose_name='Encuesta',
     )
     orden = models.PositiveSmallIntegerField('Orden', default=1)
-    titulo = models.CharField('Pregunta', max_length=500)
+    titulo = models.TextField('Pregunta')
     tipo = models.CharField('Tipo de respuesta', max_length=30, choices=TIPO_CHOICES)
     texto_maximo = models.PositiveSmallIntegerField(
         'Máximo de caracteres',
@@ -471,8 +652,13 @@ class Pregunta(models.Model):
         if self.alcance != Encuesta.ALCANCE_ESCUELA:
             return False
         escuela_pregunta = normalizar_escuela(self.escuela)
-        escuela_egresado = normalizar_escuela(egresado.escuela)
-        return bool(escuela_pregunta) and escuela_pregunta == escuela_egresado
+        if not escuela_pregunta:
+            return False
+        escuelas = {
+            normalizar_escuela(perfil.get('escuela') or '')
+            for perfil in egresado.perfiles_academicos()
+        }
+        return escuela_pregunta in escuelas
 
     @property
     def alcance_display(self) -> str:
@@ -511,7 +697,7 @@ class OpcionPregunta(models.Model):
         related_name='opciones',
         verbose_name='Pregunta',
     )
-    texto = models.CharField('Opción', max_length=300)
+    texto = models.TextField('Opción')
     orden = models.PositiveSmallIntegerField('Orden', default=1)
 
     class Meta:
@@ -535,7 +721,7 @@ class FilaMatrizPregunta(models.Model):
         related_name='filas_matriz',
         verbose_name='Pregunta',
     )
-    texto = models.CharField('Ítem', max_length=500)
+    texto = models.TextField('Ítem')
     orden = models.PositiveSmallIntegerField('Orden', default=1)
 
     class Meta:
@@ -552,11 +738,11 @@ class FilaMatrizPregunta(models.Model):
         super().save(*args, **kwargs)
 
 
-class ReglaOcultacionPregunta(models.Model):
+class ReglaVisibilidadPregunta(models.Model):
     encuesta = models.ForeignKey(
         Encuesta,
         on_delete=models.CASCADE,
-        related_name='reglas_ocultacion',
+        related_name='reglas_visibilidad',
         verbose_name='Encuesta',
     )
     pregunta_disparadora = models.ForeignKey(
@@ -568,23 +754,23 @@ class ReglaOcultacionPregunta(models.Model):
     opcion = models.ForeignKey(
         OpcionPregunta,
         on_delete=models.CASCADE,
-        related_name='reglas_ocultacion',
+        related_name='reglas_visibilidad',
         verbose_name='Opción',
     )
-    preguntas_ocultas = models.ManyToManyField(
+    preguntas_visibles = models.ManyToManyField(
         Pregunta,
-        related_name='oculta_por_reglas',
-        verbose_name='Preguntas a ocultar',
+        related_name='visible_por_reglas',
+        verbose_name='Preguntas a mostrar',
         blank=True,
     )
 
     class Meta:
-        verbose_name = 'Regla de ocultación'
-        verbose_name_plural = 'Reglas de ocultación'
+        verbose_name = 'Regla de visibilidad'
+        verbose_name_plural = 'Reglas de visibilidad'
         constraints = [
             models.UniqueConstraint(
                 fields=['pregunta_disparadora', 'opcion'],
-                name='uniq_regla_ocultacion_disparador_opcion',
+                name='uniq_regla_visibilidad_disparador_opcion',
             ),
         ]
 
@@ -605,22 +791,22 @@ class ReglaOcultacionPregunta(models.Model):
             raise ValidationError({'pregunta_disparadora': 'La pregunta no pertenece a esta encuesta.'})
         if self.pk:
             orden_disparador = self.pregunta_disparadora.orden
-            for pregunta in self.preguntas_ocultas.all():
+            for pregunta in self.preguntas_visibles.all():
                 if pregunta.encuesta_id != self.encuesta_id:
                     raise ValidationError(
-                        {'preguntas_ocultas': f'«{pregunta.titulo}» no pertenece a esta encuesta.'}
+                        {'preguntas_visibles': f'«{pregunta.titulo}» no pertenece a esta encuesta.'}
                     )
                 if pregunta.orden <= orden_disparador:
                     raise ValidationError(
                         {
-                            'preguntas_ocultas': (
+                            'preguntas_visibles': (
                                 f'«{pregunta.titulo}» debe estar después de la pregunta disparadora.'
                             )
                         }
                     )
                 if pregunta.pk == self.pregunta_disparadora_id:
                     raise ValidationError(
-                        {'preguntas_ocultas': 'No puede ocultar la pregunta disparadora.'}
+                        {'preguntas_visibles': 'No puede mostrar la pregunta disparadora.'}
                     )
 
 

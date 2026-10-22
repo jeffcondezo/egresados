@@ -38,6 +38,7 @@
                     </span>
                     <span class="egresado-sidebar__link-text">Inicio</span>
                 </a>
+                {% if not user.acceso_restringido_escuela %}
                 <a
                     class="egresado-sidebar__link{% if dashboard_section == 'consulta_alumnos' %} egresado-sidebar__link--active{% endif %}"
                     href="{% url 'maestro:gestor_consulta_alumnos' %}"
@@ -48,6 +49,16 @@
                     <span class="egresado-sidebar__link-text">Consulta alumnos</span>
                 </a>
                 <a
+                    class="egresado-sidebar__link{% if dashboard_section == 'indicadores' %} egresado-sidebar__link--active{% endif %}"
+                    href="{% url 'maestro:gestor_indicadores_cobertura' %}"
+                >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 17V10"/><path d="M12 17V7"/><path d="M16 17v-4"/></svg>
+                    </span>
+                    <span class="egresado-sidebar__link-text">Indicadores</span>
+                </a>
+                {% endif %}
+                <a
                     class="egresado-sidebar__link{% if dashboard_section == 'encuestas' %} egresado-sidebar__link--active{% endif %}"
                     href="{% url 'maestro:gestor_encuestas_lista' %}"
                 >
@@ -57,6 +68,7 @@
                     <span class="egresado-sidebar__link-text">Encuestas</span>
                 </a>
                 {% include "maestro/partials/gestor_sidebar_reportes.html" %}
+                {% if not user.acceso_restringido_escuela %}
                 <a
                     class="egresado-sidebar__link{% if dashboard_section == 'auditoria' %} egresado-sidebar__link--active{% endif %}"
                     href="{% url 'maestro:gestor_auditoria_index' %}"
@@ -75,6 +87,7 @@
                     </span>
                     <span class="egresado-sidebar__link-text">Bolsa laboral</span>
                 </a>
+                {% endif %}
                 {% if user.es_administrador %}
                 <a
                     class="egresado-sidebar__link{% if dashboard_section == 'usuarios_egresados' %} egresado-sidebar__link--active{% endif %}"
@@ -84,6 +97,15 @@
                         <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                     </span>
                     <span class="egresado-sidebar__link-text">Usuarios egresados</span>
+                </a>
+                <a
+                    class="egresado-sidebar__link{% if dashboard_section == 'usuarios_escuela' %} egresado-sidebar__link--active{% endif %}"
+                    href="{% url 'maestro:gestor_usuarios_escuela_lista' %}"
+                >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>
+                    </span>
+                    <span class="egresado-sidebar__link-text">Usuarios escuela</span>
                 </a>
                 <a
                     class="egresado-sidebar__link{% if dashboard_section == 'configuracion' %} egresado-sidebar__link--active{% endif %}"

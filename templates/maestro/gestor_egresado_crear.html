@@ -1,0 +1,45 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Nuevo egresado{% endblock %}
+{% block dashboard_heading %}Crear usuario egresado{% endblock %}
+{% block dashboard_subtitle %}Registre una cuenta local ingresando los datos manualmente, sin consulta a SQL Server.{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Datos del egresado</h3>
+            <p class="egresado-card__text">
+                El DNI y el apellido paterno son obligatorios. La contraseña es opcional:
+                si no la define, el egresado activará la cuenta con su apellido en el primer ingreso.
+            </p>
+        </div>
+        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">Volver al listado</a>
+    </div>
+
+    <form method="post" class="egresado-form" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="egresado-form__errors">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="egresado-form__grid">
+            {% for field in form %}
+            <div class="egresado-form__field{% if field.name == 'direccion' %} egresado-form__field--full{% endif %}">
+                <label class="egresado-form__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}
+                <p class="egresado-form__help">{{ field.help_text }}</p>
+                {% endif %}
+                {% if field.errors %}
+                <div class="egresado-form__errors">{{ field.errors }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Crear usuario</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

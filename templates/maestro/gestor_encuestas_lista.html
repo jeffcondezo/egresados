@@ -11,7 +11,9 @@
             <h3 class="egresado-card__title">Listado de encuestas</h3>
             <p class="egresado-card__text">{{ encuestas|length }} encuesta{{ encuestas|length|pluralize }} registrada{{ encuestas|length|pluralize }}.</p>
         </div>
+        {% if not user.acceso_restringido_escuela %}
         <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_crear' %}">Nueva encuesta</a>
+        {% endif %}
     </div>
 
     {% if encuestas %}
@@ -42,6 +44,11 @@
                         {% if encuesta.estado == 'publicada' and encuesta.permite_edicion_egresado %}
                         <span class="encuesta-badge encuesta-badge--edicion">Edición ON</span>
                         {% endif %}
+                        {% if encuesta.es_obligatoria %}
+                        <span class="encuesta-badge encuesta-badge--pendiente">Obligatoria</span>
+                        {% else %}
+                        <span class="encuesta-badge encuesta-badge--alcance">Opcional</span>
+                        {% endif %}
                     </td>
                     <td>
                         {% if encuesta.estado == 'publicada' %}
@@ -66,8 +73,12 @@
     {% else %}
     <div class="egresado-empty-state">
         <h3 class="egresado-empty-state__title">Sin encuestas</h3>
+        {% if user.acceso_restringido_escuela %}
+        <p class="egresado-empty-state__text">No hay encuestas disponibles para sus programas asignados.</p>
+        {% else %}
         <p class="egresado-empty-state__text">Cree su primera encuesta para comenzar a agregar preguntas.</p>
         <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_crear' %}">Nueva encuesta</a>
+        {% endif %}
     </div>
     {% endif %}
 </section>

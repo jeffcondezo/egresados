@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from django.db import transaction
 from django.utils import timezone
 
-from .curso_alumno_sqlserver import NINGUNO_CLAVE, opciones_cursos_para_codigo
+from .curso_alumno_sqlserver import NINGUNO_CLAVE, opciones_cursos_para_egresado
 from .encuesta_edicion import (
     calcular_cambios,
     registrar_evento_auditoria,
@@ -43,7 +43,7 @@ def _preguntas_y_cursos_para_respuesta(
     )
     preguntas = filtrar_preguntas_aplicables(preguntas, egresado, ocultas_ids)
     opciones_cursos_por_pregunta = {
-        pregunta.pk: opciones_cursos_para_codigo(egresado.codigo)[0]
+        pregunta.pk: opciones_cursos_para_egresado(egresado, encuesta)[0]
         for pregunta in preguntas
         if pregunta.tipo == Pregunta.TIPO_SELECCION_MULTIPLE_CURSOS
     }

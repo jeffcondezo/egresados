@@ -1,0 +1,206 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Indicadores{% endblock %}
+{% block dashboard_heading %}Datos de egresado{% endblock %}
+{% block dashboard_subtitle %}
+    Filtre por nivel, facultad, programa y años de egreso. Los datos se cargan solo al pulsar «Cargar alumnos».
+{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_panel' %}">Inicio</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Indicadores</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <form method="get" action="{% url 'maestro:gestor_indicadores_cobertura' %}" id="form-indicadores" class="indicadores-filtros">
+        <input type="hidden" name="cargar" value="1">
+
+        <div class="indicadores-filtros__nivel">
+            <span class="egresado-form__label">Nivel académico</span>
+            <div class="indicadores-radios">
+                {% for value, label in niveles %}
+                <label class="indicadores-radio">
+                    <input
+                        type="radio"
+                        name="nivel"
+                        value="{{ value }}"
+                        {% if filtros.nivel == value %}checked{% endif %}
+                        required
+                    >
+                    <span>{{ label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="indicadores-filtros__grid">
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_facultad">Facultad</label>
+                <select class="egresado-form__input" id="id_facultad" name="facultad">
+                    <option value="">-- Todas --</option>
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_programa">Programa</label>
+                <select class="egresado-form__input" id="id_programa" name="programa" disabled>
+                    <option value="">-- Todos --</option>
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_desde">Desde</label>
+                <select class="egresado-form__input" id="id_desde" name="desde" required>
+                    <option value="">--</option>
+                    {% for anio in anios %}
+                    <option value="{{ anio }}" {% if filtros.anio_desde == anio %}selected{% endif %}>{{ anio }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_hasta">Hasta</label>
+                <select class="egresado-form__input" id="id_hasta" name="hasta" required>
+                    <option value="">--</option>
+                    {% for anio in anios %}
+                    <option value="{{ anio }}" {% if filtros.anio_hasta == anio %}selected{% endif %}>{{ anio }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="indicadores-filtros__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Cargar alumnos</button>
+            {% if resultado and resultado.cargado and resultado.sql_disponible %}
+            <a
+                class="egresado-btn egresado-btn--success"
+                href="{% url 'maestro:gestor_indicadores_cobertura_excel' %}?nivel={{ filtros.nivel }}&facultad={{ filtros.facultad|urlencode }}&programa={% if filtros.cod_fac %}{{ filtros.cod_fac }}|{{ filtros.cod_eap }}{% endif %}&desde={{ filtros.anio_desde }}&hasta={{ filtros.anio_hasta }}"
+            >
+                Exportar excel
+            </a>
+            {% else %}
+            <button type="button" class="egresado-btn egresado-btn--ghost" disabled title="Cargue alumnos primero">
+                Exportar excel
+            </button>
+            {% endif %}
+        </div>
+    </form>
+</section>
+
+{% if cargar_solicitado and not resultado %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-message egresado-message--error">
+        Seleccione nivel académico y el rango de años (Desde / Hasta) para cargar.
+    </div>
+</section>
+{% endif %}
+
+{% if resultado %}
+    {% if not resultado.sql_disponible %}
+    <section class="egresado-card egresado-card--wide">
+        <div class="egresado-message egresado-message--error">
+            No se pudo consultar SQL Server.
+            {% if resultado.error %}{{ resultado.error }}{% endif %}
+        </div>
+    </section>
+    {% else %}
+    <section class="indicadores-kpis">
+        <article class="indicadores-kpi">
+            <p class="indicadores-kpi__label">Total egresados (SQL)</p>
+            <p class="indicadores-kpi__value">{{ resultado.total_sql }}</p>
+        </article>
+        <article class="indicadores-kpi">
+            <p class="indicadores-kpi__label">Registrados en el portal</p>
+            <p class="indicadores-kpi__value">{{ resultado.registrados }}</p>
+        </article>
+        <article class="indicadores-kpi">
+            <p class="indicadores-kpi__label">Porcentaje de avance</p>
+            <p class="indicadores-kpi__value">{{ resultado.pct_avance }}%</p>
+        </article>
+        <article class="indicadores-kpi indicadores-kpi--alt">
+            <p class="indicadores-kpi__label">Encuestas obligatorias al día</p>
+            <p class="indicadores-kpi__value">{{ resultado.encuestas_ok }}</p>
+            <p class="indicadores-kpi__hint">Pendientes: {{ resultado.encuestas_pendientes }}</p>
+        </article>
+    </section>
+
+    <section class="egresado-card egresado-card--wide">
+        <div class="egresado-card__header">
+            <div>
+                <h3 class="egresado-card__title">Alumnos del filtro</h3>
+                <p class="egresado-card__text">{{ resultado.filas|length }} registro{{ resultado.filas|length|pluralize }}.</p>
+            </div>
+            <div class="indicadores-tabla-tools">
+                <label class="egresado-form__label" for="id_buscar_tabla">Buscar</label>
+                <input class="egresado-form__input" id="id_buscar_tabla" type="search" placeholder="Código, apellido…" autocomplete="off">
+            </div>
+        </div>
+
+        <div class="egresado-table-wrap">
+            <table class="egresado-table" id="tabla-indicadores">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Ap. paterno</th>
+                        <th>Ap. materno</th>
+                        <th>Nombres</th>
+                        <th>Facultad</th>
+                        <th>Programa</th>
+                        <th>Año egreso</th>
+                        <th>Condición</th>
+                        <th>Registrado</th>
+                        <th>Encuestas</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in resultado.filas %}
+                    <tr>
+                        <td>{{ fila.codigo }}</td>
+                        <td>{{ fila.apellido_paterno|default:"—" }}</td>
+                        <td>{{ fila.apellido_materno|default:"—" }}</td>
+                        <td>{{ fila.nombres|default:"—" }}</td>
+                        <td>{{ fila.facultad|default:"—" }}</td>
+                        <td>{{ fila.programa|default:"—" }}</td>
+                        <td>{{ fila.anio_egreso|default:"—" }}</td>
+                        <td>{{ fila.condicion }}</td>
+                        <td>{% if fila.registrado %}Sí{% else %}No{% endif %}</td>
+                        <td>
+                            {% if not fila.registrado %}
+                            —
+                            {% elif fila.encuestas_ok %}
+                            Al día
+                            {% else %}
+                            Pendientes: {{ fila.encuestas_pendientes }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10">No hay alumnos para los filtros seleccionados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+{% else %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin datos cargados</h3>
+        <p class="egresado-empty-state__text">
+            Elija el nivel académico y el rango de años, opcionalmente facultad y programa, y pulse <strong>Cargar alumnos</strong>.
+        </p>
+    </div>
+</section>
+{% endif %}
+
+<script id="indicadores-catalogo" type="application/json">{{ catalogo_json|safe }}</script>
+<script>
+window.INDICADORES_FILTROS = {
+    nivel: "{{ filtros.nivel|escapejs }}",
+    facultad: "{{ filtros.facultad|escapejs }}",
+    programa: "{% if filtros.cod_fac %}{{ filtros.cod_fac|escapejs }}|{{ filtros.cod_eap|escapejs }}{% endif %}"
+};
+</script>
+<script src="{% static 'maestro/js/indicadores-filtros.js' %}"></script>
+{% endblock %}

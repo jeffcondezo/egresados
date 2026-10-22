@@ -10,7 +10,13 @@ from typing import List, Optional
 from django.db.models import Exists, Max, OuterRef
 from django.utils import timezone
 
-from .models import Egresado, Encuesta, ObligacionReenvioEncuesta, RespuestaEncuesta
+from .models import (
+    Egresado,
+    EgresadoTrayectoria,
+    Encuesta,
+    ObligacionReenvioEncuesta,
+    RespuestaEncuesta,
+)
 
 MESES_ES = [
     '',
@@ -58,8 +64,14 @@ def encuestas_visibles_para_egresado(egresado: Egresado) -> List[Encuesta]:
     return [encuesta for encuesta in candidatas if encuesta.visible_para_egresado(egresado)]
 
 
-def encuestas_pendientes_para_egresado(egresado: Egresado) -> List[Encuesta]:
+def encuestas_pendientes_para_egresado(
+    egresado: Egresado,
+    *,
+    solo_obligatorias: bool = False,
+) -> List[Encuesta]:
     visibles = encuestas_visibles_para_egresado(egresado)
+    if solo_obligatorias:
+        visibles = [encuesta for encuesta in visibles if encuesta.es_obligatoria]
     respondidas = set(
         RespuestaEncuesta.objects.filter(
             egresado=egresado,
@@ -82,8 +94,12 @@ def encuestas_pendientes_para_egresado(egresado: Egresado) -> List[Encuesta]:
     return pendientes
 
 
+def encuestas_obligatorias_pendientes_para_egresado(egresado: Egresado) -> List[Encuesta]:
+    return encuestas_pendientes_para_egresado(egresado, solo_obligatorias=True)
+
+
 def puede_descargar_constancia(egresado: Egresado) -> bool:
-    return len(encuestas_pendientes_para_egresado(egresado)) == 0
+    return len(encuestas_obligatorias_pendientes_para_egresado(egresado)) == 0
 
 
 @dataclass(frozen=True)
@@ -111,6 +127,27 @@ def _programa_egreso(egresado: Egresado) -> str:
     return valor or 'No registrado'
 
 
+def programa_desde_trayectoria(trayectoria: EgresadoTrayectoria) -> str:
+    if trayectoria.nivel_academico == Egresado.NIVEL_ACADEMICO_POSGRADO:
+        valor = (trayectoria.programa_posgrado or trayectoria.escuela or '').strip()
+    else:
+        valor = (trayectoria.escuela or '').strip()
+    return valor or 'No registrado'
+
+
+def etiqueta_trayectoria_constancia(trayectoria: EgresadoTrayectoria) -> str:
+    """Texto legible para listar opciones al elegir constancia."""
+    programa = programa_desde_trayectoria(trayectoria)
+    nivel = trayectoria.get_nivel_academico_display()
+    partes = [nivel]
+    if trayectoria.tipo_posgrado:
+        partes.append(trayectoria.tipo_posgrado)
+    partes.append(programa)
+    if trayectoria.anio_egreso:
+        partes.append(f'Egreso {trayectoria.anio_egreso}')
+    return ' · '.join(partes)
+
+
 def _estado_encuesta(egresado: Egresado) -> str:
     visibles = encuestas_visibles_para_egresado(egresado)
     if not visibles:
@@ -133,20 +170,31 @@ def _estado_datos(egresado: Egresado) -> str:
     return f'Datos Actualizados el {fecha.strftime("%Y-%m-%d %H:%M:%S")}'
 
 
-def contexto_constancia(egresado: Egresado) -> ContextoConstancia:
+def contexto_constancia(
+    egresado: Egresado,
+    trayectoria: Optional[EgresadoTrayectoria] = None,
+) -> ContextoConstancia:
     apellidos = ' '.join(
         parte
         for parte in [egresado.apellido_paterno, egresado.apellido_materno]
         if parte
     ).strip()
     sexo = dict(Egresado.SEXO_CHOICES).get(egresado.sexo, '') or 'No registrado'
+    if trayectoria is not None:
+        programa_egreso = programa_desde_trayectoria(trayectoria)
+        anio_egreso = (
+            str(trayectoria.anio_egreso) if trayectoria.anio_egreso else 'No registrado'
+        )
+    else:
+        programa_egreso = _programa_egreso(egresado)
+        anio_egreso = str(egresado.anio_egreso) if egresado.anio_egreso else 'No registrado'
     return ContextoConstancia(
         apellidos=apellidos or 'No registrado',
         nombres=(egresado.nombres or '').strip() or 'No registrado',
         sexo=sexo.upper() if sexo != 'No registrado' else sexo,
         dni=egresado.dni,
-        programa_egreso=_programa_egreso(egresado),
-        anio_egreso=str(egresado.anio_egreso) if egresado.anio_egreso else 'No registrado',
+        programa_egreso=programa_egreso,
+        anio_egreso=anio_egreso,
         correo=(egresado.correo or '').strip() or 'No registrado',
         domicilio=(egresado.direccion or '').strip() or 'No registrado',
         celular=(egresado.celular or '').strip() or 'No registrado',
