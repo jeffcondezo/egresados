@@ -12,8 +12,23 @@
             Puede actualizar correo, celular, lugar de nacimiento y dirección.
         </p>
     </div>
-    <a class="egresado-btn egresado-btn--primary egresado-btn--large" href="{% url 'maestro:egresado_perfil_editar' %}">
-        Editar contacto y procedencia
+    <div class="egresado-actions">
+        <a class="egresado-btn egresado-btn--primary egresado-btn--large" href="{% url 'maestro:egresado_perfil_editar' %}">
+            Editar contacto y procedencia
+        </a>
+        <a class="egresado-btn egresado-btn--ghost egresado-btn--large" href="{% url 'maestro:egresado_cambiar_password' %}">
+            Cambiar contraseña
+        </a>
+    </div>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Seguridad de la cuenta</h3>
+    <p class="egresado-card__text">
+        Puede definir una contraseña nueva cuando lo desee. Se le pedirá la contraseña actual.
+    </p>
+    <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:egresado_cambiar_password' %}">
+        Cambiar contraseña
     </a>
 </section>
 

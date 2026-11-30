@@ -1,0 +1,15 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Eliminar indicador{% endblock %}
+{% block dashboard_heading %}Eliminar indicador{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <p class="egresado-card__text">¿Eliminar «{{ indicador }}»? Esta acción no se puede deshacer.</p>
+    <form method="post">
+        {% csrf_token %}
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Eliminar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicador_institucional_detalle' indicador.pk %}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

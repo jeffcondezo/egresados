@@ -9,6 +9,8 @@ from .models import (
     EventoAuditoriaEncuesta,
     FilaMatrizPregunta,
     Gestor,
+    IndicadorFuenteEncuesta,
+    IndicadorInstitucional,
     ObligacionReenvioEncuesta,
     OpcionPregunta,
     Pregunta,
@@ -20,6 +22,8 @@ from .models import (
     RespuestaPregunta,
     RespuestaPreguntaCurso,
     SincronizacionEscuelas,
+    TableroIndicadorItem,
+    TableroIndicadores,
 )
 
 
@@ -135,7 +139,16 @@ class SincronizacionEscuelasAdmin(admin.ModelAdmin):
 
 @admin.register(Egresado)
 class EgresadoAdmin(admin.ModelAdmin):
-    list_display = ('dni', 'apellido_paterno', 'apellido_materno', 'nombres', 'codigo', 'facultad', 'escuela')
+    list_display = (
+        'dni',
+        'apellido_paterno',
+        'apellido_materno',
+        'nombres',
+        'codigo',
+        'facultad',
+        'escuela',
+        'registrado_en',
+    )
     search_fields = (
         'dni',
         'apellido_paterno',
@@ -149,6 +162,7 @@ class EgresadoAdmin(admin.ModelAdmin):
     )
     list_filter = ('sexo', 'facultad', 'escuela', 'anio_ingreso', 'anio_egreso')
     ordering = ('apellido_paterno', 'apellido_materno', 'nombres', 'dni')
+    readonly_fields = ('registrado_en', 'datos_actualizados_en')
     fieldsets = (
         (
             'Identificación',
@@ -197,6 +211,15 @@ class EgresadoAdmin(admin.ModelAdmin):
                     'departamento_nacimiento',
                     'provincia_nacimiento',
                     'distrito_nacimiento',
+                )
+            },
+        ),
+        (
+            'Registro en el portal',
+            {
+                'fields': (
+                    'registrado_en',
+                    'datos_actualizados_en',
                 )
             },
         ),
@@ -276,3 +299,32 @@ class ObligacionReenvioEncuestaAdmin(admin.ModelAdmin):
         'cumplida_en',
         'activa',
     )
+
+
+class IndicadorFuenteEncuestaInline(admin.TabularInline):
+    model = IndicadorFuenteEncuesta
+    extra = 0
+    filter_horizontal = ('filas_matriz',)
+
+
+class TableroIndicadorItemInline(admin.TabularInline):
+    model = TableroIndicadorItem
+    extra = 1
+    autocomplete_fields = ('indicador',)
+
+
+@admin.register(IndicadorInstitucional)
+class IndicadorInstitucionalAdmin(admin.ModelAdmin):
+    list_display = ('codigo', 'nombre', 'tipo', 'activo', 'actualizado_en')
+    list_filter = ('tipo', 'activo')
+    search_fields = ('codigo', 'nombre')
+    filter_horizontal = ('opciones_positivas',)
+    inlines = [IndicadorFuenteEncuestaInline]
+
+
+@admin.register(TableroIndicadores)
+class TableroIndicadoresAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'activo', 'actualizado_en')
+    list_filter = ('activo',)
+    search_fields = ('nombre',)
+    inlines = [TableroIndicadorItemInline]

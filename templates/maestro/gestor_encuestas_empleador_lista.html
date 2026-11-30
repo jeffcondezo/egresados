@@ -1,0 +1,66 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Encuestas empleadores{% endblock %}
+{% block dashboard_heading %}Encuestas a empleadores{% endblock %}
+{% block dashboard_subtitle %}Encuestas con enlace público para personas que contrataron egresados. Sin cuentas de usuario.{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Listado</h3>
+            <p class="egresado-card__text">{{ encuestas|length }} encuesta{{ encuestas|length|pluralize }}.</p>
+        </div>
+        {% if not user.acceso_restringido_escuela %}
+        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_empleador_crear' %}">Nueva encuesta</a>
+        {% endif %}
+    </div>
+
+    {% if encuestas %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Título</th>
+                    <th>Estado</th>
+                    <th>Preguntas</th>
+                    <th>Actualizada</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for encuesta in encuestas %}
+                <tr>
+                    <td>{{ encuesta.titulo }}</td>
+                    <td>
+                        <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">
+                            {{ encuesta.get_estado_display }}
+                        </span>
+                    </td>
+                    <td>{{ encuesta.num_preguntas }}</td>
+                    <td>{{ encuesta.actualizado_en|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_empleador_detalle' encuesta.pk %}">Ver</a>
+                        {% if encuesta.es_editable %}
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_empleador_editar' encuesta.pk %}">Editar</a>
+                        {% endif %}
+                        {% if encuesta.estado == 'publicada' %}
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_encuesta_empleador_reporte' encuesta.pk %}">Reporte</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="egresado-empty-state">
+        <h3 class="egresado-empty-state__title">Sin encuestas</h3>
+        <p class="egresado-empty-state__text">Cree una encuesta y genere un enlace para enviarlo a los empleadores.</p>
+        {% if not user.acceso_restringido_escuela %}
+        <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_empleador_crear' %}">Nueva encuesta</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

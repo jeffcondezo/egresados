@@ -1,0 +1,59 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Licenciamiento{% endblock %}
+{% block dashboard_heading %}Licenciamiento{% endblock %}
+{% block dashboard_subtitle %}Padrón de egresados para reportes de licenciamiento (formato Excel).{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Exportar padrón</h3>
+            <p class="egresado-card__text">
+                Se generan las 17 columnas del formato de egresados. Los campos sin dato en SQL quedan vacíos.
+            </p>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--primary" href="{{ excel_url }}?{{ request.GET.urlencode }}">Descargar Excel</a>
+        </div>
+    </div>
+    <ul class="ind-inst-pasos" style="margin-top:0.75rem;">
+        <li>Se toman egresados desde SQL Server según situaciones configuradas y filtros de facultad, programa y años.</li>
+        <li><strong>Sin fuente (vacío):</strong> {% for c in campos_sin_fuente %}{{ c }}{% if not forloop.last %}; {% endif %}{% empty %}ninguno{% endfor %}.</li>
+        <li><strong>Parcial:</strong> código de local (solo si hay <code>siu_local</code> tipo SL01…); créditos y promedio si vienen informados.</li>
+    </ul>
+</section>
+
+{% include "maestro/partials/gestor_reporte_filtros.html" %}
+
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Columnas del Excel</h3>
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Columna</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in headers %}
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td>{{ h }}</td>
+                    <td>
+                        {% if h in campos_sin_fuente %}
+                        <span class="ind-inst-chip ind-inst-chip--exc">Vacío (sin fuente)</span>
+                        {% elif h == 'CÓDIGO DEL LOCAL DE ESTUDIOS' or h == 'TOTAL DE CREDITOS APROBADOS' or h == 'NOTA PROMEDIO DEL EGRESADO' or h == 'COMENTARIOS' %}
+                        <span class="ind-inst-chip ind-inst-chip--exc">Parcial / opcional</span>
+                        {% else %}
+                        <span class="ind-inst-chip ind-inst-chip--pos">Se llena desde SQL</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

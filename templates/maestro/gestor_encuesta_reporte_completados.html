@@ -18,13 +18,8 @@
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">
         <div>
-            <h3 class="egresado-card__title">Resumen de asistencia</h3>
-            <p class="egresado-card__text">
-                {{ asistencia.total_elegibles }} elegible{{ asistencia.total_elegibles|pluralize }},
-                {{ asistencia.total_completados }} completado{{ asistencia.total_completados|pluralize }} y
-                {{ asistencia.total_pendientes }} pendiente{{ asistencia.total_pendientes|pluralize }}.
-                Avance: {{ asistencia.porcentaje_avance }}%.
-            </p>
+            <h3 class="egresado-card__title">Alumnos que completaron</h3>
+            <p class="egresado-card__text">Filtre por facultad, programa y año de egreso.</p>
         </div>
         <div class="egresado-actions">
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">Volver</a>
@@ -33,38 +28,8 @@
     </div>
 </section>
 
-<section class="egresado-card egresado-card--wide">
-    <div class="egresado-card__header">
-        <div>
-            <h3 class="egresado-card__title">Filtros</h3>
-            <p class="egresado-card__text">Filtre por escuela o rango de fechas de completado.</p>
-        </div>
-    </div>
-
-    <form method="get" class="gestor-filter-bar" novalidate>
-        <div class="egresado-form__field">
-            <label class="egresado-form__label" for="id_escuela">Escuela</label>
-            <select class="egresado-form__select" id="id_escuela" name="escuela">
-                <option value="">Todas</option>
-                {% for e in meta_reportes.escuelas %}
-                <option value="{{ e }}" {% if filtros.escuela == e %}selected{% endif %}>{{ e }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="egresado-form__field">
-            <label class="egresado-form__label" for="id_desde">Desde</label>
-            <input class="egresado-form__input" id="id_desde" name="desde" type="date" value="{{ request.GET.desde }}">
-        </div>
-        <div class="egresado-form__field">
-            <label class="egresado-form__label" for="id_hasta">Hasta</label>
-            <input class="egresado-form__input" id="id_hasta" name="hasta" type="date" value="{{ request.GET.hasta }}">
-        </div>
-        <div class="gestor-filter-bar__actions">
-            <button type="submit" class="egresado-btn egresado-btn--primary">Aplicar</button>
-            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte_completados' encuesta.pk %}">Limpiar</a>
-        </div>
-    </form>
-</section>
+{% include "maestro/partials/gestor_reporte_filtros.html" %}
+{% include "maestro/partials/gestor_reporte_kpis.html" %}
 
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">
@@ -97,7 +62,8 @@
                     <th>Situación académica</th>
                     <th>Tiempo de estudio</th>
                     <th>Nombre</th>
-                    <th>Completada en</th>
+                    <th>Fecha de respuesta</th>
+                    <th>Hora de respuesta</th>
                 </tr>
             </thead>
             <tbody>
@@ -113,7 +79,8 @@
                     <td>{{ fila.situacion_academica|default:"-" }}</td>
                     <td>{{ fila.tiempo_estudio|default:"-" }}</td>
                     <td>{{ fila.nombre_completo }}</td>
-                    <td>{% if fila.completada_en %}{{ fila.completada_en|date:"d/m/Y H:i" }}{% else %}-{% endif %}</td>
+                    <td>{% if fila.completada_en %}{{ fila.completada_en|date:"Y-m-d" }}{% else %}-{% endif %}</td>
+                    <td>{% if fila.completada_en %}{{ fila.completada_en|date:"H:i:s" }}{% else %}-{% endif %}</td>
                 </tr>
                 {% endfor %}
             </tbody>

@@ -1,0 +1,69 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Respuestas · {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_heading %}Respuestas recibidas{% endblock %}
+{% block dashboard_subtitle %}Encuesta empleadores: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_empleador_lista' %}">Encuestas empleadores</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_empleador_detalle' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Respuestas</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">{{ total }} respuesta{{ total|pluralize }}</h3>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_empleador_reporte' encuesta.pk %}">Por pregunta</a>
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_empleador_reporte_excel' encuesta.pk %}">Descargar Excel</a>
+        </div>
+    </div>
+    {% if page.object_list %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Validador</th>
+                    <th>Fecha</th>
+                    <th>Hora</th>
+                    {% for h in headers_preguntas %}
+                    <th title="{{ h.label }}">{{ h.pregunta.orden }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in page %}
+                <tr>
+                    <td>{{ fila.validador }}</td>
+                    <td>{{ fila.fecha_respuesta }}</td>
+                    <td>{{ fila.hora_respuesta }}</td>
+                    {% for valor in fila.valores %}
+                    <td>{{ valor }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page.has_other_pages %}
+    <div class="egresado-form__actions">
+        {% if page.has_previous %}
+        <a class="egresado-btn egresado-btn--ghost" href="?page={{ page.previous_page_number }}">Anterior</a>
+        {% endif %}
+        <span class="egresado-card__text">Página {{ page.number }} de {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}
+        <a class="egresado-btn egresado-btn--ghost" href="?page={{ page.next_page_number }}">Siguiente</a>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% else %}
+    <p class="egresado-card__text">Aún no hay respuestas.</p>
+    {% endif %}
+</section>
+{% endblock %}

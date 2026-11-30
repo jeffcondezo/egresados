@@ -1,0 +1,227 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · {{ indicador }}{% endblock %}
+{% block dashboard_heading %}{{ indicador.nombre }}{% endblock %}
+{% block dashboard_subtitle %}{% if indicador.codigo %}{{ indicador.codigo }} · {% endif %}{{ indicador.get_tipo_display }}{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Resultado del indicador</h3>
+            <p class="egresado-card__text">{{ indicador.descripcion|default:"Aplique filtros para recalcular con la población deseada." }}</p>
+        </div>
+        <div class="egresado-actions">
+            {% if puede_editar %}
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicador_institucional_editar' indicador.pk %}">Editar definición</a>
+            {% endif %}
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_indicador_institucional_excel' indicador.pk %}?{{ request.GET.urlencode }}">Excel</a>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicadores_institucionales' %}">Listado</a>
+        </div>
+    </div>
+</section>
+
+{% include "maestro/partials/gestor_reporte_filtros.html" %}
+
+<section class="egresado-card egresado-card--wide ind-inst-metodologia">
+    <h3 class="egresado-card__title">{{ explicacion.titulo }}</h3>
+    {% if explicacion.formula %}
+    <p class="ind-inst-formula"><code>{{ explicacion.formula }}</code></p>
+    {% endif %}
+    {% if explicacion.pasos %}
+    <ol class="ind-inst-pasos">
+        {% for paso in explicacion.pasos %}
+        <li>{{ paso }}</li>
+        {% endfor %}
+    </ol>
+    {% endif %}
+
+    {% if explicacion.modo == 'encuesta' %}
+    <div class="ind-inst-leyenda">
+        <div class="ind-inst-leyenda__col">
+            <p class="ind-inst-leyenda__label ind-inst-leyenda__label--pos">Cuentan como positivas (favorables)</p>
+            <div class="ind-inst-chips">
+                {% for t in explicacion.positivas %}
+                <span class="ind-inst-chip ind-inst-chip--pos">{{ t }}</span>
+                {% empty %}
+                <span class="egresado-form__hint">Ninguna opción positiva configurada.</span>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="ind-inst-leyenda__col">
+            <p class="ind-inst-leyenda__label ind-inst-leyenda__label--neg">No favorables (restan al %)</p>
+            <div class="ind-inst-chips">
+                {% for t in explicacion.no_positivas %}
+                <span class="ind-inst-chip ind-inst-chip--neg">{{ t }}</span>
+                {% empty %}
+                <span class="egresado-form__hint">Sin opciones en esta categoría con los filtros actuales.</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% if indicador.excluir_no_aplica %}
+        <div class="ind-inst-leyenda__col">
+            <p class="ind-inst-leyenda__label ind-inst-leyenda__label--exc">Excluidas del denominador</p>
+            <div class="ind-inst-chips">
+                {% for t in explicacion.excluidas %}
+                <span class="ind-inst-chip ind-inst-chip--exc">{{ t }}</span>
+                {% empty %}
+                <span class="ind-inst-chip ind-inst-chip--exc">No aplica</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if fuentes %}
+    <div class="ind-inst-fuentes">
+        <p class="ind-inst-leyenda__label">Fuentes de datos</p>
+        <ul class="ind-inst-fuentes__list">
+            {% for f in fuentes %}
+            <li>
+                <strong>{{ f.encuesta.titulo }}</strong>
+                — {{ f.pregunta.titulo }}
+                {% with filas=f.filas_matriz.all %}
+                {% if filas %}
+                <span class="egresado-form__hint">(filas: {% for fila in filas %}{{ fila.texto }}{% if not forloop.last %}, {% endif %}{% endfor %})</span>
+                {% endif %}
+                {% endwith %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    {% if resultado.error %}
+    <div class="egresado-message egresado-message--error">{{ resultado.error }}</div>
+    {% endif %}
+    <div class="indicadores-kpis">
+        <article class="indicadores-kpi">
+            <p class="indicadores-kpi__label">{{ explicacion.kpi_valor_label }}</p>
+            <p class="indicadores-kpi__value">
+                {% if resultado.valor is not None %}
+                {{ resultado.valor }}{% if resultado.unidad == '%' %}%{% else %} {{ resultado.unidad }}{% endif %}
+                {% else %}
+                —
+                {% endif %}
+            </p>
+            <p class="indicadores-kpi__hint">Con los filtros aplicados</p>
+        </article>
+        <article class="indicadores-kpi indicadores-kpi--alt">
+            <p class="indicadores-kpi__label">{{ explicacion.kpi_num_label }}</p>
+            <p class="indicadores-kpi__value">{{ resultado.numerador }}</p>
+            <p class="indicadores-kpi__hint">{{ explicacion.kpi_num_hint }}</p>
+        </article>
+        <article class="indicadores-kpi indicadores-kpi--den">
+            <p class="indicadores-kpi__label">{{ explicacion.kpi_den_label }}</p>
+            <p class="indicadores-kpi__value">{{ resultado.denominador }}</p>
+            <p class="indicadores-kpi__hint">{{ explicacion.kpi_den_hint }}</p>
+        </article>
+        {% if explicacion.modo == 'encuesta' %}
+        <article class="indicadores-kpi indicadores-kpi--muted">
+            <p class="indicadores-kpi__label">No favorables</p>
+            <p class="indicadores-kpi__value">{{ explicacion.no_positivas_count|default:0 }}</p>
+            <p class="indicadores-kpi__hint">Válidas que no son positivas</p>
+        </article>
+        {% endif %}
+    </div>
+</section>
+
+{% if explicacion.chart_dona.valores or explicacion.chart_barras.valores %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Gráficos</h3>
+    <div class="ind-inst-charts">
+        {% if explicacion.chart_dona.valores %}
+        <div class="ind-inst-chart-panel">
+            <p class="ind-inst-chart-panel__title">Composición del resultado</p>
+            <div class="ind-inst-chart-wrap ind-inst-chart-wrap--dona">
+                <canvas id="ind-inst-dona" aria-label="Gráfico de composición"></canvas>
+            </div>
+        </div>
+        {% endif %}
+        {% if explicacion.chart_barras.valores %}
+        <div class="ind-inst-chart-panel ind-inst-chart-panel--wide">
+            <p class="ind-inst-chart-panel__title">Conteo por opción</p>
+            <p class="egresado-form__hint">Verde = positiva · Rojo = no favorable · Gris = excluida</p>
+            <div class="ind-inst-chart-wrap ind-inst-chart-wrap--barras">
+                <canvas id="ind-inst-barras" aria-label="Gráfico por opción"></canvas>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
+{% if explicacion.opciones %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Detalle por opción</h3>
+    <p class="egresado-card__text">Cómo aporta cada respuesta al numerador y al denominador.</p>
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Opción</th>
+                    <th>Clasificación</th>
+                    <th>Conteo</th>
+                    <th>% sobre válidas</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in explicacion.opciones %}
+                <tr>
+                    <td>{{ o.texto }}</td>
+                    <td>
+                        {% if o.categoria == 'positiva' %}
+                        <span class="ind-inst-chip ind-inst-chip--pos">Positiva</span>
+                        {% elif o.categoria == 'excluida' %}
+                        <span class="ind-inst-chip ind-inst-chip--exc">Excluida</span>
+                        {% else %}
+                        <span class="ind-inst-chip ind-inst-chip--neg">No favorable</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ o.count }}</td>
+                    <td>{% if o.pct_sobre_validas is not None %}{{ o.pct_sobre_validas }}%{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% if resultado.desglose %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Desglose por fuente</h3>
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Encuesta</th>
+                    <th>Pregunta</th>
+                    <th>Favorables</th>
+                    <th>Válidas</th>
+                    <th>%</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in resultado.desglose %}
+                <tr>
+                    <td>{{ d.encuesta_titulo }}</td>
+                    <td>{{ d.pregunta_titulo }}</td>
+                    <td>{{ d.numerador }}</td>
+                    <td>{{ d.denominador }}</td>
+                    <td>{% if d.valor is not None %}{{ d.valor }}%{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<script id="ind-inst-dona-data" type="application/json">{{ chart_dona_json|safe }}</script>
+<script id="ind-inst-barras-data" type="application/json">{{ chart_barras_json|safe }}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{% static 'maestro/js/indicador-institucional-detalle.js' %}?v=2"></script>
+{% endblock %}

@@ -9,7 +9,7 @@
         return;
     }
 
-    var form = document.getElementById('reporte-filtros-form');
+    var form = document.getElementById('form-reporte-filtros') || document.getElementById('reporte-filtros-form');
     if (!form) return;
 
     var selectPregunta = document.getElementById('id_pregunta_filtro');
@@ -21,18 +21,6 @@
     var inputMatrizOpcion = document.getElementById('id_matriz_opcion_filtro');
 
     var charts = {};
-
-    function qs(params) {
-        var u = new URL(window.location.href);
-        Object.keys(params).forEach(function (k) {
-            if (params[k] === '' || params[k] === null || typeof params[k] === 'undefined') {
-                u.searchParams.delete(k);
-            } else {
-                u.searchParams.set(k, params[k]);
-            }
-        });
-        return u.searchParams.toString();
-    }
 
     function getPreguntaById(id) {
         id = parseInt(id, 10);
@@ -68,7 +56,7 @@
             inputTipo.value = 'unica';
             var sel = document.createElement('select');
             sel.className = 'egresado-form__select';
-            sel.innerHTML = '<option value=\"\">— Seleccione una opción —</option>';
+            sel.innerHTML = '<option value="">— Todas las opciones —</option>';
             (pregunta.opciones || []).forEach(function (o) {
                 var opt = document.createElement('option');
                 opt.value = String(o.id);
@@ -80,17 +68,18 @@
                 inputOpcion.value = sel.value;
             });
             controlsWrap.appendChild(makeField('Opción', sel));
-        } else if (pregunta.tipo === 'seleccion_multiple') {
+        } else if (pregunta.tipo === 'seleccion_multiple' || pregunta.tipo === 'seleccion_multiple_cursos') {
             inputTipo.value = 'multiple';
             var selm = document.createElement('select');
             selm.className = 'egresado-form__select';
-            selm.innerHTML = '<option value=\"\">— Seleccione una opción —</option>';
+            selm.innerHTML = '<option value="">— Todas las opciones —</option>';
             (pregunta.opciones || []).forEach(function (o) {
                 var optm = document.createElement('option');
                 optm.value = String(o.id);
                 optm.textContent = o.texto;
                 selm.appendChild(optm);
             });
+            selm.value = inputOpcion.value || '';
             selm.addEventListener('change', function () { inputOpcion.value = selm.value; });
             controlsWrap.appendChild(makeField('Opción incluida', selm));
         } else if (pregunta.tipo === 'texto_largo' || pregunta.tipo === 'texto_corto') {
@@ -99,118 +88,160 @@
             inp.className = 'egresado-form__input';
             inp.type = 'text';
             inp.placeholder = 'Texto que contenga…';
+            inp.value = inputContiene.value || '';
             inp.addEventListener('input', function () { inputContiene.value = inp.value; });
             controlsWrap.appendChild(makeField('Contiene', inp));
         } else if (pregunta.tipo === 'matriz_seleccion') {
             inputTipo.value = 'matriz';
             var filaSel = document.createElement('select');
             filaSel.className = 'egresado-form__select';
-            filaSel.innerHTML = '<option value=\"\">— Seleccione una fila —</option>';
+            filaSel.innerHTML = '<option value="">— Seleccione una fila —</option>';
             (pregunta.filas || []).forEach(function (f) {
                 var optf = document.createElement('option');
                 optf.value = String(f.id);
                 optf.textContent = f.texto;
                 filaSel.appendChild(optf);
             });
+            filaSel.value = inputFila.value || '';
             filaSel.addEventListener('change', function () { inputFila.value = filaSel.value; });
 
             var colSel = document.createElement('select');
             colSel.className = 'egresado-form__select';
-            colSel.innerHTML = '<option value=\"\">— Seleccione una columna —</option>';
+            colSel.innerHTML = '<option value="">— Seleccione una columna —</option>';
             (pregunta.opciones || []).forEach(function (o) {
                 var optc = document.createElement('option');
                 optc.value = String(o.id);
                 optc.textContent = o.texto;
                 colSel.appendChild(optc);
             });
+            colSel.value = inputMatrizOpcion.value || '';
             colSel.addEventListener('change', function () { inputMatrizOpcion.value = colSel.value; });
 
             controlsWrap.appendChild(makeField('Fila', filaSel));
             controlsWrap.appendChild(makeField('Columna', colSel));
         } else {
-            // numéricos sin filtro específico por ahora
             clearControls();
         }
     }
 
-    function fetchDataAndRender() {
-        var dataUrl = form.getAttribute('action') || (window.location.pathname + 'data/');
-        // si estamos en /reporte/, el endpoint es /reporte/data/
-        if (!dataUrl.endsWith('/data/')) {
-            dataUrl = window.location.pathname.replace(/\/$/, '') + '/data/';
-        }
-        var query = new URLSearchParams(new FormData(form));
-        fetch(dataUrl + '?' + query.toString(), { headers: { 'Accept': 'application/json' } })
-            .then(function (r) { return r.json(); })
-            .then(function (payload) {
-                renderAll(payload.items || []);
-            })
-            .catch(function () { /* no-op */ });
-    }
-
-    function renderAll(items) {
-        items.forEach(function (it) {
-            var wrap = document.querySelector('[data-reporte-pregunta-id=\"' + it.pregunta_id + '\"]');
-            if (!wrap) return;
-            if (it.tipo === 'seleccion_unica' || it.tipo === 'seleccion_multiple') {
-                renderBarChart(wrap, it);
-            }
-            if (it.tipo === 'matriz_seleccion') {
-                renderHeatmap(wrap, it);
-            }
-        });
-    }
-
-    function renderBarChart(wrap, it) {
-        var canvas = wrap.querySelector('canvas[data-reporte-chart=\"bar\"]');
+    function renderBarChart(wrap, preguntaId, labels, data) {
+        var canvas = wrap.querySelector('canvas[data-reporte-chart="bar"]');
         if (!canvas || !window.Chart) return;
-        var labels = (it.opciones || []).map(function (o) { return o.texto; });
-        var data = (it.opciones || []).map(function (o) { return o.count; });
         var ctx = canvas.getContext('2d');
-        if (charts[it.pregunta_id]) {
-            charts[it.pregunta_id].destroy();
+        if (charts[preguntaId]) {
+            charts[preguntaId].destroy();
         }
-        charts[it.pregunta_id] = new window.Chart(ctx, {
+        // Con muchas categorías: barras horizontales para que se lean los códigos.
+        var horizontal = labels.length > 8;
+        charts[preguntaId] = new window.Chart(ctx, {
             type: 'bar',
             data: {
                 labels: labels,
                 datasets: [{ label: 'Respuestas', data: data }]
             },
             options: {
+                indexAxis: horizontal ? 'y' : 'x',
                 responsive: true,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                maintainAspectRatio: !horizontal,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: function (items) {
+                                if (!items || !items.length) return '';
+                                return String(items[0].label || '');
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: horizontal
+                        ? { beginAtZero: true, ticks: { precision: 0 } }
+                        : {
+                            ticks: {
+                                autoSkip: false,
+                                maxRotation: 0,
+                                minRotation: 0
+                            }
+                        },
+                    y: horizontal
+                        ? { ticks: { autoSkip: false } }
+                        : { beginAtZero: true, ticks: { precision: 0 } }
+                }
             }
         });
     }
 
-    function renderHeatmap(wrap, it) {
-        var hm = wrap.querySelector('[data-reporte-heatmap]');
-        if (!hm) return;
-        var filas = it.matriz_filas || [];
-        var max = 0;
-        filas.forEach(function (f) {
-            (f.columnas || []).forEach(function (c) { max = Math.max(max, c.count || 0); });
+    function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"]+/g, function (c) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] || c;
         });
-        var html = '<div class=\"egresado-table-wrap\"><table class=\"egresado-table reporte-heatmap-table\"><thead><tr><th>Fila</th><th>Columna</th><th>Respuestas</th></tr></thead><tbody>';
-        filas.forEach(function (f) {
-            (f.columnas || []).forEach(function (c) {
-                var ratio = max ? (c.count / max) : 0;
-                var shade = Math.round(255 - (ratio * 120));
-                html += '<tr>';
-                html += '<td>' + escapeHtml(f.fila_texto) + '</td>';
-                html += '<td>' + escapeHtml(c.texto) + '</td>';
-                html += '<td><span class=\"reporte-heatmap-cell\" style=\"background: rgb(' + shade + ', ' + (shade + 30) + ', 255)\">' + (c.count || 0) + '</span></td>';
-                html += '</tr>';
+    }
+
+    function renderHeatmapFromTable(wrap) {
+        var hm = wrap.querySelector('[data-reporte-heatmap]');
+        var table = wrap.querySelector('table.egresado-table');
+        if (!hm || !table) return;
+        var rows = table.querySelectorAll('tbody tr');
+        var max = 0;
+        var data = [];
+        rows.forEach(function (tr) {
+            var cells = tr.querySelectorAll('td');
+            if (cells.length < 3) return;
+            var count = parseInt(cells[2].textContent.trim(), 10) || 0;
+            max = Math.max(max, count);
+            data.push({
+                fila: cells[0].textContent.trim(),
+                col: cells[1].textContent.trim(),
+                count: count
             });
+        });
+        var html = '<div class="egresado-table-wrap"><table class="egresado-table reporte-heatmap-table"><thead><tr><th>Fila</th><th>Columna</th><th>Respuestas</th></tr></thead><tbody>';
+        data.forEach(function (c) {
+            var ratio = max ? (c.count / max) : 0;
+            var shade = Math.round(255 - (ratio * 120));
+            html += '<tr>';
+            html += '<td>' + escapeHtml(c.fila) + '</td>';
+            html += '<td>' + escapeHtml(c.col) + '</td>';
+            html += '<td><span class="reporte-heatmap-cell" style="background: rgb(' + shade + ', ' + (shade + 30) + ', 255)">' + c.count + '</span></td>';
+            html += '</tr>';
         });
         html += '</tbody></table></div>';
         hm.innerHTML = html;
     }
 
-    function escapeHtml(s) {
-        return String(s || '').replace(/[&<>\"]+/g, function (c) {
-            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c] || c;
+    function renderChartsFromDom() {
+        document.querySelectorAll('[data-reporte-pregunta-id]').forEach(function (wrap) {
+            var preguntaId = wrap.getAttribute('data-reporte-pregunta-id');
+            var canvas = wrap.querySelector('canvas[data-reporte-chart="bar"]');
+            if (canvas) {
+                var labels = [];
+                var data = [];
+                var table = wrap.querySelector('table[data-reporte-opciones-table]');
+                var rows = table
+                    ? table.querySelectorAll('tbody tr')
+                    : wrap.querySelectorAll('table.egresado-table tbody tr');
+                rows.forEach(function (tr, idx) {
+                    var codigoCell = tr.querySelector('[data-reporte-codigo]');
+                    var countCell = tr.querySelector('[data-reporte-count]');
+                    var cells = tr.querySelectorAll('td');
+                    if (codigoCell && countCell) {
+                        labels.push(codigoCell.textContent.trim());
+                        data.push(parseInt(countCell.textContent.trim(), 10) || 0);
+                        return;
+                    }
+                    // Fallback legado (sin columna código)
+                    if (cells.length < 2) return;
+                    labels.push('O' + (idx + 1));
+                    data.push(parseInt(cells[1].textContent.trim(), 10) || 0);
+                });
+                if (labels.length) {
+                    renderBarChart(wrap, preguntaId, labels, data);
+                }
+            }
+            if (wrap.querySelector('[data-reporte-heatmap]')) {
+                renderHeatmapFromTable(wrap);
+            }
         });
     }
 
@@ -219,7 +250,6 @@
             var p = selectPregunta.value ? getPreguntaById(selectPregunta.value) : null;
             buildControlsForPregunta(p);
         });
-        // init
         if (selectPregunta.value) {
             buildControlsForPregunta(getPreguntaById(selectPregunta.value));
         } else {
@@ -227,16 +257,12 @@
         }
     }
 
-    // Intercept submit to avoid full reload
-    form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        // update URL (so Excel link works with same query)
-        var newUrl = window.location.pathname + '?' + new URLSearchParams(new FormData(form)).toString();
-        window.history.replaceState({}, '', newUrl);
-        fetchDataAndRender();
-    });
+    // Submit normal (GET): recarga la página para que tabla + gráfica usen los mismos filtros.
+    // Antes el AJAX solo redibujaba la gráfica y dejaba la tabla desfasada.
 
-    // initial charts render from SSR data using DOM tables
-    fetchDataAndRender();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', renderChartsFromDom);
+    } else {
+        renderChartsFromDom();
+    }
 })();
-

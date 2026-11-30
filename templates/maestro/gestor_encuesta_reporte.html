@@ -18,13 +18,7 @@
 <section class="egresado-card egresado-card--wide">
     <div class="egresado-card__header">
         <div>
-            <h3 class="egresado-card__title">Resumen</h3>
-            <p class="egresado-card__text">
-                {{ resumen.total_respuestas }} respuesta{{ resumen.total_respuestas|pluralize }}.
-                {% if resumen.fecha_min and resumen.fecha_max %}
-                Rango: {{ resumen.fecha_min|date:"d/m/Y H:i" }} — {{ resumen.fecha_max|date:"d/m/Y H:i" }}.
-                {% endif %}
-            </p>
+            <h3 class="egresado-card__title">Reporte por pregunta</h3>
             <p class="egresado-card__text">
                 Estado:
                 <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ encuesta.get_estado_display }}</span>
@@ -35,6 +29,12 @@
                 <span class="encuesta-badge encuesta-badge--alcance">{{ encuesta.alcance_display }}</span>
                 {% endif %}
             </p>
+            <p class="egresado-card__text">
+                {{ resumen.total_respuestas }} respuesta{{ resumen.total_respuestas|pluralize }} con los filtros actuales.
+                {% if resumen.fecha_min and resumen.fecha_max %}
+                Completadas entre {{ resumen.fecha_min|date:"d/m/Y" }} y {{ resumen.fecha_max|date:"d/m/Y" }}.
+                {% endif %}
+            </p>
         </div>
         <div class="egresado-actions">
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_detalle' encuesta.pk %}">Volver</a>
@@ -43,57 +43,8 @@
     </div>
 </section>
 
-<section class="egresado-card egresado-card--wide">
-    <div class="egresado-card__header">
-        <div>
-            <h3 class="egresado-card__title">Filtros</h3>
-            <p class="egresado-card__text">Aplique filtros para recalcular tablas y gráficos.</p>
-        </div>
-    </div>
-
-    <form method="get" class="gestor-filter-bar" id="reporte-filtros-form" novalidate>
-        <div class="egresado-form__field">
-            <label class="egresado-form__label" for="id_escuela">Escuela</label>
-            <select class="egresado-form__select" id="id_escuela" name="escuela">
-                <option value="">Todas</option>
-                {% for e in meta_reportes.escuelas %}
-                <option value="{{ e }}" {% if filtros.escuela == e %}selected{% endif %}>{{ e }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="egresado-form__field">
-            <label class="egresado-form__label" for="id_desde">Desde</label>
-            <input class="egresado-form__input" id="id_desde" name="desde" type="date" value="{{ request.GET.desde }}">
-        </div>
-        <div class="egresado-form__field">
-            <label class="egresado-form__label" for="id_hasta">Hasta</label>
-            <input class="egresado-form__input" id="id_hasta" name="hasta" type="date" value="{{ request.GET.hasta }}">
-        </div>
-
-        <div class="egresado-form__field egresado-form__field--wide">
-            <label class="egresado-form__label" for="id_pregunta_filtro">Filtro por pregunta</label>
-            <select class="egresado-form__select" id="id_pregunta_filtro" name="pregunta">
-                <option value="">(Sin filtro por pregunta)</option>
-                {% for p in meta_reportes.preguntas %}
-                <option value="{{ p.id }}" {% if filtros.pregunta_id == p.id %}selected{% endif %}>#{{ p.orden }} — {{ p.titulo }}</option>
-                {% endfor %}
-            </select>
-        </div>
-
-        <input type="hidden" name="tipo" id="id_tipo_filtro" value="{{ filtros.tipo }}">
-        <input type="hidden" name="opcion" id="id_opcion_filtro" value="{{ filtros.opcion_id|default:'' }}">
-        <input type="hidden" name="contiene" id="id_contiene_filtro" value="{{ filtros.contiene }}">
-        <input type="hidden" name="fila" id="id_fila_filtro" value="{{ filtros.fila_id|default:'' }}">
-        <input type="hidden" name="matriz_opcion" id="id_matriz_opcion_filtro" value="{{ filtros.matriz_opcion_id|default:'' }}">
-
-        <div class="egresado-form__field egresado-form__field--wide" id="pregunta-filtro-controls"></div>
-
-        <div class="gestor-filter-bar__actions">
-            <button type="submit" class="egresado-btn egresado-btn--primary">Aplicar</button>
-            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_reporte' encuesta.pk %}">Limpiar</a>
-        </div>
-    </form>
-</section>
+{% include "maestro/partials/gestor_reporte_filtros.html" %}
+{% include "maestro/partials/gestor_reporte_kpis.html" %}
 
 {% if items %}
 <section class="egresado-grid encuesta-detalle-preguntas">
@@ -111,11 +62,18 @@
         <div class="encuesta-preview-field" data-reporte-pregunta-id="{{ pregunta.pk }}">
             {% if item.tipo == 'seleccion_unica' or item.tipo == 'seleccion_multiple' or item.tipo == 'seleccion_multiple_cursos' %}
                 {% if item.opciones %}
-                <canvas class="reporte-chart" data-reporte-chart="bar" height="120"></canvas>
+                {% if item.opciones|length <= 6 %}
+                <div class="reporte-chart-wrap">
+                    <canvas class="reporte-chart" data-reporte-chart="bar" height="140"></canvas>
+                </div>
+                {% endif %}
                 <div class="egresado-table-wrap">
-                    <table class="egresado-table">
+                    <table class="egresado-table" data-reporte-opciones-table="1">
                         <thead>
                             <tr>
+                                {% if item.opciones|length <= 6 %}
+                                <th>Código</th>
+                                {% endif %}
                                 <th>Opción</th>
                                 <th>Respuestas</th>
                                 <th>%</th>
@@ -124,8 +82,11 @@
                         <tbody>
                             {% for opt in item.opciones %}
                             <tr>
+                                {% if item.opciones|length <= 6 %}
+                                <td data-reporte-codigo>O{{ forloop.counter }}</td>
+                                {% endif %}
                                 <td>{{ opt.texto }}</td>
-                                <td>{{ opt.count }}</td>
+                                <td data-reporte-count>{{ opt.count }}</td>
                                 <td>{{ opt.pct }}%</td>
                             </tr>
                             {% endfor %}
@@ -205,5 +166,5 @@
 
 {{ meta_reportes|json_script:"reporte-meta-data" }}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="{% static 'maestro/js/encuesta-reporte-filtros.js' %}?v=1"></script>
+<script src="{% static 'maestro/js/encuesta-reporte-filtros.js' %}?v=3"></script>
 {% endblock %}

@@ -1,0 +1,36 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Publicar encuesta empleadores{% endblock %}
+{% block dashboard_heading %}Publicar: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_subtitle %}Al publicar se generará un enlace público único para esta encuesta.{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_empleador_lista' %}">Encuestas empleadores</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_empleador_editar' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Publicar</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Resumen</h3>
+    <p class="egresado-card__text">{{ preguntas|length }} pregunta{{ preguntas|length|pluralize }}.</p>
+    {% if pregunta_validadora %}
+    <p class="egresado-card__text">
+        Validador: <strong>{{ pregunta_validadora.titulo }}</strong>
+        (evita respuestas duplicadas con el mismo valor).
+    </p>
+    {% endif %}
+    <form method="post" class="egresado-form">
+        {% csrf_token %}
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary" onclick="return confirm('¿Publicar esta encuesta? No podrá editarla después.');">
+                Confirmar y publicar
+            </button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_empleador_editar' encuesta.pk %}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

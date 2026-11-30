@@ -1,0 +1,17 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gracias · {{ encuesta.titulo }}</title>
+    <link rel="stylesheet" href="{% static 'maestro/css/egresado-dashboard.css' %}">
+</head>
+<body>
+<main style="max-width: 640px; margin: 4rem auto; padding: 0 1rem; text-align: center;">
+    <p class="egresado-hero__eyebrow">UNHEVAL</p>
+    <h1 class="egresado-card__title">Gracias por su respuesta</h1>
+    <p class="egresado-card__text">Hemos registrado su encuesta «{{ encuesta.titulo }}». Ya puede cerrar esta ventana.</p>
+</main>
+</body>
+</html>

@@ -242,6 +242,7 @@ class AlumnoConsultaGestor:
     puede_ingresar: bool
     registrado_local: bool
     tiene_password: bool
+    egresado_id: Optional[int] = None
 
     @property
     def nombre_completo(self) -> str:
@@ -608,6 +609,7 @@ def buscar_alumnos_para_gestor(
                 puede_ingresar=_norm_id_sit_alum(id_sit) in permitidas if id_sit else False,
                 registrado_local=False,
                 tiene_password=False,
+                egresado_id=None,
             )
         )
 
@@ -646,6 +648,7 @@ def buscar_alumnos_para_gestor(
                 puede_ingresar=alumno.puede_ingresar,
                 registrado_local=alumno.dni in locales,
                 tiene_password=bool(locales[alumno.dni].password) if alumno.dni in locales else False,
+                egresado_id=locales[alumno.dni].pk if alumno.dni in locales else None,
             )
             for alumno in resultado
         ]

@@ -1,0 +1,70 @@
+{% load static %}
+{# Filtros de reporte al estilo indicadores: facultad → programa → años de egreso. #}
+<section class="egresado-card egresado-card--wide">
+    <form method="get" class="indicadores-filtros" id="form-reporte-filtros" novalidate>
+        <div class="indicadores-filtros__grid">
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_facultad">Facultad</label>
+                <select class="egresado-form__input" id="id_facultad" name="facultad">
+                    <option value="">-- Todas --</option>
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_programa">Programa</label>
+                <select class="egresado-form__input" id="id_programa" name="programa">
+                    <option value="">-- Todos --</option>
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_desde">Desde (año egreso)</label>
+                <select class="egresado-form__input" id="id_desde" name="desde">
+                    <option value="">--</option>
+                    {% for anio in meta_reportes.anios %}
+                    <option value="{{ anio }}" {% if filtros.anio_desde == anio %}selected{% endif %}>{{ anio }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="id_hasta">Hasta (año egreso)</label>
+                <select class="egresado-form__input" id="id_hasta" name="hasta">
+                    <option value="">--</option>
+                    {% for anio in meta_reportes.anios %}
+                    <option value="{{ anio }}" {% if filtros.anio_hasta == anio %}selected{% endif %}>{{ anio }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        {% if incluir_filtro_pregunta %}
+        <div class="egresado-form__field egresado-form__field--wide" style="margin-top: 1rem;">
+            <label class="egresado-form__label" for="id_pregunta_filtro">Filtro por pregunta</label>
+            <select class="egresado-form__select" id="id_pregunta_filtro" name="pregunta">
+                <option value="">(Sin filtro por pregunta)</option>
+                {% for p in meta_reportes.preguntas %}
+                <option value="{{ p.id }}" {% if filtros.pregunta_id == p.id %}selected{% endif %}>#{{ p.orden }} — {{ p.titulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <input type="hidden" name="tipo" id="id_tipo_filtro" value="{{ filtros.tipo }}">
+        <input type="hidden" name="opcion" id="id_opcion_filtro" value="{{ filtros.opcion_id|default:'' }}">
+        <input type="hidden" name="contiene" id="id_contiene_filtro" value="{{ filtros.contiene }}">
+        <input type="hidden" name="fila" id="id_fila_filtro" value="{{ filtros.fila_id|default:'' }}">
+        <input type="hidden" name="matriz_opcion" id="id_matriz_opcion_filtro" value="{{ filtros.matriz_opcion_id|default:'' }}">
+        <div class="egresado-form__field egresado-form__field--wide" id="pregunta-filtro-controls"></div>
+        {% endif %}
+
+        <div class="indicadores-filtros__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Aplicar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{{ limpiar_url }}">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+{{ meta_reportes.catalogo|json_script:"reporte-catalogo" }}
+<script>
+window.REPORTE_FILTROS = {
+    facultad: "{{ filtros.facultad|default:''|escapejs }}",
+    programa: "{{ filtros.programa|default:''|escapejs }}"
+};
+</script>
+<script src="{% static 'maestro/js/encuesta-reporte-cascada.js' %}?v=1"></script>

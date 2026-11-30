@@ -105,7 +105,27 @@
                         <span class="egresado-card__text"> ({{ pregunta.filas_matriz.count }}×{{ pregunta.opciones.count }})</span>
                         {% endif %}
                     </td>
-                    <td>
+                    <td class="encuesta-pregunta-acciones">
+                        <form method="post" action="{% url 'maestro:gestor_pregunta_mover' encuesta.pk pregunta.pk %}" class="encuesta-inline-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="direccion" value="arriba">
+                            <button
+                                type="submit"
+                                class="egresado-btn egresado-btn--ghost egresado-btn--sm"
+                                {% if forloop.first %}disabled{% endif %}
+                                title="Subir"
+                            >Subir</button>
+                        </form>
+                        <form method="post" action="{% url 'maestro:gestor_pregunta_mover' encuesta.pk pregunta.pk %}" class="encuesta-inline-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="direccion" value="abajo">
+                            <button
+                                type="submit"
+                                class="egresado-btn egresado-btn--ghost egresado-btn--sm"
+                                {% if forloop.last %}disabled{% endif %}
+                                title="Bajar"
+                            >Bajar</button>
+                        </form>
                         <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_pregunta_editar' encuesta.pk pregunta.pk %}">Editar</a>
                         <form method="post" action="{% url 'maestro:gestor_pregunta_eliminar' encuesta.pk pregunta.pk %}" class="encuesta-inline-form">
                             {% csrf_token %}

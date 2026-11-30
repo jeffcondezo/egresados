@@ -146,6 +146,7 @@
                         <th>Facultad</th>
                         <th>Programa</th>
                         <th>Año egreso</th>
+                        <th>Sem. egreso</th>
                         <th>Condición</th>
                         <th>Registrado</th>
                         <th>Encuestas</th>
@@ -161,6 +162,7 @@
                         <td>{{ fila.facultad|default:"—" }}</td>
                         <td>{{ fila.programa|default:"—" }}</td>
                         <td>{{ fila.anio_egreso|default:"—" }}</td>
+                        <td>{{ fila.sem_egreso|default:"—" }}</td>
                         <td>{{ fila.condicion }}</td>
                         <td>{% if fila.registrado %}Sí{% else %}No{% endif %}</td>
                         <td>
@@ -175,7 +177,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="10">No hay alumnos para los filtros seleccionados.</td>
+                        <td colspan="11">No hay alumnos para los filtros seleccionados.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

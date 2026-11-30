@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from django.utils import timezone
 from openpyxl import Workbook
 
 from .constancia_egresado import encuestas_obligatorias_pendientes_para_egresado
@@ -16,12 +18,18 @@ from .models import (
     ProgramaAcademico,
 )
 from .sqlserver import (
+    ID_GRADO_BACHILLER,
+    ID_GRADO_DOCTORADO,
+    ID_GRADO_MAESTRIA,
+    ID_GRADO_TITULO,
     TBL_ALUMNOS_UNHEVAL,
     TBL_ESCUELA,
     TBL_FACULTAD,
+    TBL_GRADO,
     TBL_PERSONA,
     TBL_SITUA_ALUM,
     fetch_all,
+    normalizar_id_grado,
     sql_object,
 )
 from .utils import normalize_dni
@@ -31,6 +39,7 @@ _ALUMNOS = sql_object(TBL_ALUMNOS_UNHEVAL)
 _ESCUELA = sql_object(TBL_ESCUELA)
 _FACULTAD = sql_object(TBL_FACULTAD)
 _SITUA = sql_object(TBL_SITUA_ALUM)
+_GRADO = sql_object(TBL_GRADO)
 
 NIVEL_PREGRADO = 'pregrado'
 NIVEL_POSGRADO = 'posgrado'
@@ -59,6 +68,7 @@ SELECT
     a.Cod_Fac,
     a.Cod_EAP,
     a.Anio_Egre,
+    a.Sem_Egre,
     e.Id_Niv_Acad,
     e.Desc_EAP,
     f.Desc_Facu,
@@ -88,12 +98,35 @@ SELECT
     p.DNI,
     p.Paterno,
     p.Materno,
-    p.Nombres
+    p.Nombres,
+    p.Telefono,
+    p.E_Mail,
+    p.EMail_UNHV,
+    p.Fech_Nac
 FROM {_PERSONA} p
 WHERE CAST(p.Codigo AS VARCHAR(30)) IN ({{codigos_ph}})
 """
 
+# Paso 3: grados/títulos por códigos (lotes). Fech_Exp = fecha de expedición.
+LISTAR_GRADOS_POR_CODIGOS_SQL = f"""
+SELECT
+    g.Codigo,
+    g.Id_Grado,
+    g.Fech_Exp,
+    g.EscuelaCorreccion,
+    g.EspecialidadCorreccion,
+    g.DenominacionCorreccion,
+    e.Desc_EAP
+FROM {_GRADO} g
+LEFT JOIN {_ESCUELA} e
+    ON CAST(g.Cod_Fac AS INT) = CAST(e.Cod_Fac AS INT)
+   AND CAST(g.Cod_EAP AS INT) = CAST(e.Cod_EAP AS INT)
+   AND CAST(g.Id_Gen AS INT) = CAST(e.Id_Gen AS INT)
+WHERE CAST(g.Codigo AS VARCHAR(30)) IN ({{codigos_ph}})
+"""
+
 _PERSONA_LOTE = 400
+_GRADO_LOTE = 400
 
 
 @dataclass(frozen=True)
@@ -115,14 +148,27 @@ class FilaIndicador:
     facultad: str
     programa: str
     anio_egreso: Optional[int]
+    sem_egreso: str
     condicion: str
     tiempo_estudio: str
     nota_promedio: str
     creditos: str
+    telefono: str
+    email: str
+    fecha_nacimiento: str
+    fecha_bachiller: str
+    fecha_titulo: str
+    maestria: str
+    mencion_maestria: str
+    fecha_maestria: str
+    doctorado: str
+    mencion_doctorado: str
+    fecha_doctorado: str
     registrado: bool
     egresado_id: Optional[int]
     encuestas_pendientes: int
     encuestas_ok: bool
+    fecha_registro: str = ''
 
 
 @dataclass
@@ -175,6 +221,89 @@ def _fmt_num(value: Any) -> str:
         return f'{num:.2f}'
     except (TypeError, ValueError):
         return str(value).strip() or '—'
+
+
+def _sem_egreso_romano(value: Any) -> str:
+    """Sem_Egre 1/01 → I, 2/02 → II; vacío si no aplica."""
+    if value is None:
+        return ''
+    texto = str(value).strip()
+    if not texto or texto.upper() == 'NULL':
+        return ''
+    # Tomar dígitos iniciales (p. ej. '01', '1', '2.0')
+    digitos = ''
+    for ch in texto:
+        if ch.isdigit():
+            digitos += ch
+        elif digitos:
+            break
+    if not digitos:
+        return ''
+    try:
+        n = int(digitos)
+    except ValueError:
+        return ''
+    if n == 1:
+        return 'I'
+    if n == 2:
+        return 'II'
+    return ''
+
+
+def _fmt_fecha_sql(value: Any) -> str:
+    """Fecha SQL → ISO; ignora centinelas 1900-01-01."""
+    if value is None:
+        return ''
+    if isinstance(value, datetime):
+        if value.year <= 1900:
+            return ''
+        return value.date().isoformat()
+    if isinstance(value, date):
+        if value.year <= 1900:
+            return ''
+        return value.isoformat()
+    texto = _coerce_str(value)
+    return texto
+
+
+def _fmt_datetime_local(value: Any) -> str:
+    """DateTime aware/naive → 'YYYY-MM-DD HH:MM:SS' en zona local."""
+    if value is None:
+        return ''
+    if isinstance(value, datetime):
+        dt = timezone.localtime(value) if timezone.is_aware(value) else value
+        return dt.strftime('%Y-%m-%d %H:%M:%S')
+    return _coerce_str(value)
+
+
+def _fecha_sql_orden(value: Any) -> date:
+    """Clave de orden para elegir la Fech_Exp más reciente."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.min
+
+
+def _programa_grado(
+    escuela_corr: str,
+    denominacion: str,
+    desc_eap: str,
+) -> str:
+    return escuela_corr or denominacion or desc_eap or ''
+
+
+def _grados_vacios() -> Dict[str, str]:
+    return {
+        'fecha_bachiller': '',
+        'fecha_titulo': '',
+        'maestria': '',
+        'mencion_maestria': '',
+        'fecha_maestria': '',
+        'doctorado': '',
+        'mencion_doctorado': '',
+        'fecha_doctorado': '',
+    }
 
 
 def catalogo_facultades_programas() -> Dict[str, Any]:
@@ -287,7 +416,7 @@ def _cod_fac_por_nombre_facultad(facultad: str) -> List[str]:
 
 
 def _buscar_personas_por_codigos(codigos: Sequence[str]) -> Dict[str, Dict[str, str]]:
-    """Mapa codigo_norm -> {dni, paterno, materno, nombres}."""
+    """Mapa codigo_norm -> datos de Persona (identidad + contacto)."""
     unicos: List[str] = []
     vistos: Set[str] = set()
     for c in codigos:
@@ -311,13 +440,96 @@ def _buscar_personas_por_codigos(codigos: Sequence[str]) -> Dict[str, Dict[str, 
             codigo = _coerce_str(row[0])
             if not codigo:
                 continue
+            email = _coerce_str(row[6]) or _coerce_str(row[7])
             por_codigo[codigo.lower()] = {
                 'dni': normalize_dni(_coerce_str(row[1])),
                 'apellido_paterno': _coerce_str(row[2]),
                 'apellido_materno': _coerce_str(row[3]),
                 'nombres': _coerce_str(row[4]),
+                'telefono': _coerce_str(row[5]),
+                'email': email,
+                'fecha_nacimiento': _fmt_fecha_sql(row[8]),
             }
     return por_codigo
+
+
+def _buscar_grados_por_codigos(codigos: Sequence[str]) -> Dict[str, Dict[str, str]]:
+    """
+    Mapa codigo_norm -> fechas/programas de grado (Fech_Exp).
+    Un código puede tener varios Id_Grado; se toma el de Fech_Exp más reciente.
+    """
+    unicos: List[str] = []
+    vistos: Set[str] = set()
+    for c in codigos:
+        clave = _coerce_str(c)
+        if clave and clave not in vistos:
+            vistos.add(clave)
+            unicos.append(clave)
+    if not unicos:
+        return {}
+
+    # codigo -> id_grado -> (fecha_orden, payload)
+    mejores: Dict[str, Dict[str, Tuple[date, Dict[str, str]]]] = {}
+    for i in range(0, len(unicos), _GRADO_LOTE):
+        lote = unicos[i : i + _GRADO_LOTE]
+        ph = ', '.join('?' for _ in lote)
+        query = LISTAR_GRADOS_POR_CODIGOS_SQL.format(codigos_ph=ph)
+        try:
+            rows = fetch_all(query, list(lote))
+        except Exception as exc:
+            raise SQLServerLookupError(str(exc)) from exc
+        for row in rows:
+            codigo = _coerce_str(row[0])
+            id_grado = normalizar_id_grado(row[1])
+            if not codigo or id_grado not in (
+                ID_GRADO_BACHILLER,
+                ID_GRADO_TITULO,
+                ID_GRADO_MAESTRIA,
+                ID_GRADO_DOCTORADO,
+            ):
+                continue
+            fecha_txt = _fmt_fecha_sql(row[2])
+            programa = _programa_grado(
+                _coerce_str(row[3]),
+                _coerce_str(row[5]),
+                _coerce_str(row[6]),
+            )
+            mencion = _coerce_str(row[4])
+            clave = codigo.lower()
+            por_grado = mejores.setdefault(clave, {})
+            orden = _fecha_sql_orden(row[2])
+            actual = por_grado.get(id_grado)
+            if actual is None or orden >= actual[0]:
+                por_grado[id_grado] = (
+                    orden,
+                    {
+                        'fecha': fecha_txt,
+                        'programa': programa,
+                        'mencion': mencion,
+                    },
+                )
+
+    resultado: Dict[str, Dict[str, str]] = {}
+    for clave, por_grado in mejores.items():
+        out = _grados_vacios()
+        bach = por_grado.get(ID_GRADO_BACHILLER)
+        if bach:
+            out['fecha_bachiller'] = bach[1]['fecha']
+        tit = por_grado.get(ID_GRADO_TITULO)
+        if tit:
+            out['fecha_titulo'] = tit[1]['fecha']
+        mae = por_grado.get(ID_GRADO_MAESTRIA)
+        if mae:
+            out['maestria'] = mae[1]['programa']
+            out['mencion_maestria'] = mae[1]['mencion']
+            out['fecha_maestria'] = mae[1]['fecha']
+        doc = por_grado.get(ID_GRADO_DOCTORADO)
+        if doc:
+            out['doctorado'] = doc[1]['programa']
+            out['mencion_doctorado'] = doc[1]['mencion']
+            out['fecha_doctorado'] = doc[1]['fecha']
+        resultado[clave] = out
+    return resultado
 
 
 def listar_alumnos_sql_cobertura(
@@ -437,10 +649,10 @@ def listar_alumnos_sql_cobertura(
         if not codigo or clave in vistos:
             continue
         vistos.add(clave)
-        id_alumno = _coerce_str(row[8])
-        escuela = _coerce_str(row[6])
-        facultad_row = _coerce_str(row[7])
-        id_niv = _coerce_str(row[5])
+        id_alumno = _coerce_str(row[9])
+        escuela = _coerce_str(row[7])
+        facultad_row = _coerce_str(row[8])
+        id_niv = _coerce_str(row[6])
         nivel_filtro, _nivel_interno = _clasificar_nivel(id_niv, escuela, facultad_row)
         anio_raw = row[4]
         try:
@@ -455,13 +667,14 @@ def listar_alumnos_sql_cobertura(
                 'cod_eap': cod_eap_row,
                 'id_alumno': id_alumno,
                 'anio_egreso': anio_egreso,
+                'sem_egreso': _sem_egreso_romano(row[5]),
                 'id_niv_acad': id_niv,
                 'escuela': escuela,
                 'facultad': facultad_row,
-                'condicion': _coerce_str(row[9]) or '—',
-                'tiempo_estudio': _coerce_str(row[10]) or '—',
-                'nota_promedio': _fmt_num(row[11]),
-                'creditos': _fmt_num(row[12]),
+                'condicion': _coerce_str(row[10]) or '—',
+                'tiempo_estudio': _coerce_str(row[11]) or '—',
+                'nota_promedio': _fmt_num(row[12]),
+                'creditos': _fmt_num(row[13]),
                 'nivel_filtro': nivel_filtro,
             }
         )
@@ -470,22 +683,31 @@ def listar_alumnos_sql_cobertura(
             claves_persona.append(id_alumno)
 
     personas = _buscar_personas_por_codigos(claves_persona)
+    grados = _buscar_grados_por_codigos(claves_persona)
 
     resultado: List[Dict[str, Any]] = []
     for item in borradores:
-        persona = personas.get((item['codigo'] or '').lower()) or personas.get(
-            (item.get('id_alumno') or '').lower()
-        )
+        codigo_l = (item['codigo'] or '').lower()
+        id_alumno_l = (item.get('id_alumno') or '').lower()
+        persona = personas.get(codigo_l) or personas.get(id_alumno_l)
         if persona:
             item['dni'] = persona.get('dni') or ''
             item['apellido_paterno'] = persona.get('apellido_paterno') or ''
             item['apellido_materno'] = persona.get('apellido_materno') or ''
             item['nombres'] = persona.get('nombres') or ''
+            item['telefono'] = persona.get('telefono') or ''
+            item['email'] = persona.get('email') or ''
+            item['fecha_nacimiento'] = persona.get('fecha_nacimiento') or ''
         else:
             item['dni'] = ''
             item['apellido_paterno'] = ''
             item['apellido_materno'] = ''
             item['nombres'] = ''
+            item['telefono'] = ''
+            item['email'] = ''
+            item['fecha_nacimiento'] = ''
+        grado = grados.get(codigo_l) or grados.get(id_alumno_l) or _grados_vacios()
+        item.update(grado)
         resultado.append(item)
     return resultado
 
@@ -598,12 +820,14 @@ def consultar_indicadores(filtros: FiltrosIndicadores) -> ResultadoIndicadores:
 
         pendientes = 0
         ok = False
+        fecha_registro = ''
         if egresado_id:
             egresado = Egresado.objects.filter(pk=egresado_id).first()
             if egresado:
                 pendientes_list = encuestas_obligatorias_pendientes_para_egresado(egresado)
                 pendientes = len(pendientes_list)
                 ok = pendientes == 0
+                fecha_registro = _fmt_datetime_local(egresado.registrado_en)
 
         filas.append(
             FilaIndicador(
@@ -614,14 +838,27 @@ def consultar_indicadores(filtros: FiltrosIndicadores) -> ResultadoIndicadores:
                 facultad=alumno.get('facultad') or '',
                 programa=alumno.get('escuela') or '',
                 anio_egreso=alumno.get('anio_egreso'),
+                sem_egreso=alumno.get('sem_egreso') or '',
                 condicion=alumno.get('condicion') or '—',
                 tiempo_estudio=alumno.get('tiempo_estudio') or '—',
                 nota_promedio=alumno.get('nota_promedio') or '—',
                 creditos=alumno.get('creditos') or '—',
+                telefono=alumno.get('telefono') or '',
+                email=alumno.get('email') or '',
+                fecha_nacimiento=alumno.get('fecha_nacimiento') or '',
+                fecha_bachiller=alumno.get('fecha_bachiller') or '',
+                fecha_titulo=alumno.get('fecha_titulo') or '',
+                maestria=alumno.get('maestria') or '',
+                mencion_maestria=alumno.get('mencion_maestria') or '',
+                fecha_maestria=alumno.get('fecha_maestria') or '',
+                doctorado=alumno.get('doctorado') or '',
+                mencion_doctorado=alumno.get('mencion_doctorado') or '',
+                fecha_doctorado=alumno.get('fecha_doctorado') or '',
                 registrado=registrado,
                 egresado_id=egresado_id,
                 encuestas_pendientes=pendientes,
                 encuestas_ok=ok,
+                fecha_registro=fecha_registro,
             )
         )
 
@@ -653,12 +890,25 @@ def workbook_indicadores(resultado: ResultadoIndicadores) -> Workbook:
             'Facultad',
             'Programa',
             'Año egreso',
+            'Semestre egreso',
             'Condición',
             'Tiempo de estudios',
             'Nota promedio',
             'Créditos',
+            'Teléfono/Celular',
+            'E-mail',
+            'Fecha de nacimiento',
+            'Fecha bachiller',
+            'Fecha de título',
+            'Maestría',
+            'Mención maestría',
+            'Fecha grado maestría',
+            'Doctorado',
+            'Mención doctorado',
+            'Fecha grado doctorado',
             'Registrado',
             'Encuestas obligatorias',
+            'Fecha y hora de registro',
         ]
     )
     for fila in resultado.filas:
@@ -675,12 +925,25 @@ def workbook_indicadores(resultado: ResultadoIndicadores) -> Workbook:
                 fila.facultad,
                 fila.programa,
                 fila.anio_egreso or '',
+                fila.sem_egreso or '',
                 fila.condicion,
                 fila.tiempo_estudio,
                 fila.nota_promedio,
                 fila.creditos,
+                fila.telefono,
+                fila.email,
+                fila.fecha_nacimiento,
+                fila.fecha_bachiller,
+                fila.fecha_titulo,
+                fila.maestria,
+                fila.mencion_maestria,
+                fila.fecha_maestria,
+                fila.doctorado,
+                fila.mencion_doctorado,
+                fila.fecha_doctorado,
                 'Sí' if fila.registrado else 'No',
                 estado_enc,
+                fila.fecha_registro,
             ]
         )
     return wb

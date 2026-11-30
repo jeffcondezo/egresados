@@ -6,8 +6,9 @@ from typing import List, Optional
 
 from django.db.models import QuerySet
 
+from .encuesta_reportes import partes_fecha_hora_respuesta
 from .models import Encuesta, Egresado, RespuestaEncuesta
-from .reportes_filtros import ReporteFiltros
+from .reportes_filtros import ReporteFiltros, aplicar_filtros_egresado_qs
 
 
 @dataclass(frozen=True)
@@ -48,8 +49,8 @@ def egresados_elegibles(encuesta: Encuesta, filtros: Optional[ReporteFiltros] = 
         'nombres',
         'dni',
     )
-    if filtros and filtros.escuela:
-        egresados = egresados.filter(escuela=filtros.escuela)
+    if filtros:
+        egresados = aplicar_filtros_egresado_qs(egresados, filtros)
 
     return [egresado for egresado in egresados if encuesta.visible_para_egresado(egresado)]
 
@@ -76,6 +77,8 @@ def completados_para_encuesta(
         egresado_id__in=_ids_elegibles(encuesta, filtros),
     ).exclude(egresado_id__in=reenvio_ids).select_related('egresado')
 
+    # Año de egreso ya se aplica vía _ids_elegibles / egresados_elegibles.
+    # Fechas de completado (legado YYYY-MM-DD) siguen opcionales.
     if filtros and filtros.fecha_desde:
         qs = qs.filter(completada_en__gte=filtros.fecha_desde)
     if filtros and filtros.fecha_hasta:
@@ -199,7 +202,8 @@ def fila_asistencia_excel_row(fila: FilaAsistenciaAlumno, *, incluir_completada:
         fila.nombre_completo,
     ]
     if incluir_completada:
-        row.append(fila.completada_en.isoformat() if fila.completada_en else '')
+        fecha, hora = partes_fecha_hora_respuesta(fila.completada_en)
+        row.extend([fecha, hora])
     else:
         row.append(fila.estado_cuenta)
     return row
@@ -213,7 +217,8 @@ HEADERS_EXCEL_COMPLETADOS = [
     'Situación académica',
     'Tiempo de estudio',
     'Nombre',
-    'Completada en',
+    'Fecha de respuesta',
+    'Hora de respuesta',
 ]
 
 HEADERS_EXCEL_PENDIENTES = [

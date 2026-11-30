@@ -10,12 +10,16 @@ from .models import (
     Encuesta,
     FilaMatrizPregunta,
     Gestor,
+    IndicadorFuenteEncuesta,
+    IndicadorInstitucional,
     ObligacionReenvioEncuesta,
     OpcionPregunta,
     Pregunta,
     ProgramaAcademico,
     PublicacionBolsaLaboral,
     ReglaVisibilidadPregunta,
+    TableroIndicadorItem,
+    TableroIndicadores,
 )
 from .posgrado_catalogo import (
     TIPO_POSGRADO_CHOICES,
@@ -125,6 +129,50 @@ class GestorEgresadoResetPasswordForm(_EgresadoPasswordMixin, forms.Form):
             }
         ),
     )
+
+
+class EgresadoCambiarPasswordForm(_EgresadoPasswordMixin, forms.Form):
+    """Cambio de contraseña desde el perfil del egresado (requiere la actual)."""
+
+    password_actual = forms.CharField(
+        label='Contraseña actual',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'current-password',
+                'autofocus': True,
+            }
+        ),
+    )
+    password1 = forms.CharField(
+        label='Nueva contraseña',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+                'placeholder': f'Mínimo {_PASSWORD_MIN_LENGTH} caracteres',
+            }
+        ),
+    )
+    password2 = forms.CharField(
+        label='Confirmar nueva contraseña',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': _FORM_INPUT,
+                'autocomplete': 'new-password',
+            }
+        ),
+    )
+
+    def __init__(self, egresado: Egresado, *args, **kwargs):
+        self.egresado = egresado
+        super().__init__(*args, **kwargs)
+
+    def clean_password_actual(self) -> str:
+        actual = self.cleaned_data.get('password_actual') or ''
+        if not self.egresado.check_password(actual):
+            raise forms.ValidationError('La contraseña actual no es correcta.')
+        return actual
 
 
 class GestorEgresadoCrearForm(_EgresadoPasswordMixin, forms.ModelForm):
@@ -1002,6 +1050,90 @@ class EncuestaPublicarForm(forms.Form):
         return cleaned
 
 
+class EncuestaEmpleadorForm(forms.ModelForm):
+    class Meta:
+        model = Encuesta
+        fields = ['titulo', 'descripcion']
+        widgets = {
+            'titulo': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'descripcion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 4}),
+        }
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        instance.destino = Encuesta.DESTINO_EMPLEADOR
+        instance.es_obligatoria = False
+        instance.permite_edicion_egresado = False
+        instance.alcance = Encuesta.ALCANCE_TODOS
+        instance.escuela = ''
+        instance.carreras_pregrado = []
+        instance.programas_posgrado = []
+        instance.tipo_posgrado = ''
+        if commit:
+            instance.save()
+        return instance
+
+
+class PreguntaEmpleadorForm(forms.ModelForm):
+    class Meta:
+        model = Pregunta
+        fields = ['titulo', 'tipo', 'texto_maximo', 'obligatoria', 'es_validador']
+        widgets = {
+            'titulo': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 3}),
+            'tipo': forms.Select(attrs={'class': _FORM_SELECT, 'id': 'id_tipo'}),
+            'texto_maximo': forms.NumberInput(attrs={'class': _FORM_INPUT, 'min': 1}),
+            'obligatoria': forms.CheckboxInput(),
+            'es_validador': forms.CheckboxInput(attrs={'id': 'id_es_validador'}),
+        }
+        labels = {
+            'es_validador': 'Usar como validador (único por encuesta, p. ej. DNI)',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['tipo'].choices = Pregunta.TIPO_CHOICES_EMPLEADOR
+        tipo = None
+        if self.is_bound:
+            tipo = self.data.get('tipo')
+        elif self.instance.pk:
+            tipo = self.instance.tipo
+        if tipo != Pregunta.TIPO_TEXTO_CORTO:
+            self.fields['texto_maximo'].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        tipo = cleaned.get('tipo')
+        if tipo == Pregunta.TIPO_TEXTO_CORTO:
+            maximo = cleaned.get('texto_maximo')
+            if not maximo or maximo < 1:
+                self.add_error(
+                    'texto_maximo',
+                    'Indique un máximo de caracteres mayor a cero.',
+                )
+        else:
+            cleaned['texto_maximo'] = None
+        if cleaned.get('es_validador'):
+            cleaned['obligatoria'] = True
+            if tipo not in Pregunta.TIPOS_VALIDADOR:
+                self.add_error(
+                    'es_validador',
+                    'El validador solo puede usarse en texto corto o número entero.',
+                )
+        cleaned['alcance'] = Encuesta.ALCANCE_TODOS
+        cleaned['escuela'] = ''
+        return cleaned
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        instance.alcance = Encuesta.ALCANCE_TODOS
+        instance.escuela = ''
+        if instance.es_validador:
+            instance.obligatoria = True
+        if commit:
+            instance.save()
+        return instance
+
+
 class ReglaVisibilidadForm(forms.Form):
     pregunta_disparadora = forms.ModelChoiceField(
         label='Pregunta disparadora',
@@ -1237,3 +1369,150 @@ class ReenvioEncuestaCriteriosForm(forms.Form):
                 if not programa_es_valido(tipo_posgrado, programa):
                     self.add_error('programas_posgrado', f'Programa no válido: {programa}')
         return cleaned
+
+
+class IndicadorInstitucionalForm(forms.ModelForm):
+    class Meta:
+        model = IndicadorInstitucional
+        fields = [
+            'codigo',
+            'nombre',
+            'descripcion',
+            'tipo',
+            'activo',
+            'excluir_no_aplica',
+            'opciones_positivas',
+        ]
+        widgets = {
+            'codigo': forms.TextInput(attrs={'class': _FORM_INPUT, 'placeholder': 'ID20'}),
+            'nombre': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'descripcion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 3}),
+            'tipo': forms.Select(attrs={'class': _FORM_SELECT}),
+            'activo': forms.CheckboxInput(),
+            'excluir_no_aplica': forms.CheckboxInput(),
+            'opciones_positivas': forms.CheckboxSelectMultiple(),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['opciones_positivas'].required = False
+        self.fields['opciones_positivas'].queryset = OpcionPregunta.objects.none()
+        pregunta_ids: list[int] = []
+        if self.data and hasattr(self.data, 'items'):
+            for key, value in self.data.items():
+                if str(key).endswith('-pregunta') and value:
+                    try:
+                        pregunta_ids.append(int(value))
+                    except (TypeError, ValueError):
+                        pass
+        elif self.instance and self.instance.pk:
+            pregunta_ids = list(
+                self.instance.fuentes.values_list('pregunta_id', flat=True)
+            )
+        if pregunta_ids:
+            self.fields['opciones_positivas'].queryset = (
+                OpcionPregunta.objects.filter(pregunta_id__in=pregunta_ids)
+                .select_related('pregunta')
+                .order_by('pregunta__orden', 'orden', 'pk')
+            )
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        tipo = cleaned.get('tipo')
+        if tipo == IndicadorInstitucional.TIPO_PORCENTAJE_ENCUESTA:
+            opts = cleaned.get('opciones_positivas')
+            # Puede validarse después de guardar fuentes; warning suave aquí.
+            if opts is not None and hasattr(opts, 'count') and opts.count() == 0:
+                # Permitir guardar borrador sin opciones; el cálculo avisará.
+                pass
+        return cleaned
+
+
+class IndicadorFuenteEncuestaForm(forms.ModelForm):
+    class Meta:
+        model = IndicadorFuenteEncuesta
+        fields = ['encuesta', 'pregunta', 'filas_matriz']
+        widgets = {
+            'encuesta': forms.Select(attrs={'class': _FORM_SELECT}),
+            'pregunta': forms.Select(attrs={'class': _FORM_SELECT}),
+            'filas_matriz': forms.CheckboxSelectMultiple(),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['encuesta'].queryset = Encuesta.objects.all().order_by('-actualizado_en')
+        self.fields['pregunta'].queryset = Pregunta.objects.none()
+        self.fields['filas_matriz'].queryset = FilaMatrizPregunta.objects.none()
+        self.fields['filas_matriz'].required = False
+
+        encuesta_id = None
+        pregunta_id = None
+        if self.data:
+            pref = self.prefix + '-' if self.prefix else ''
+            encuesta_id = self.data.get(f'{pref}encuesta')
+            pregunta_id = self.data.get(f'{pref}pregunta')
+        elif self.instance and self.instance.pk:
+            encuesta_id = self.instance.encuesta_id
+            pregunta_id = self.instance.pregunta_id
+
+        if encuesta_id:
+            self.fields['pregunta'].queryset = Pregunta.objects.filter(
+                encuesta_id=encuesta_id
+            ).order_by('orden', 'pk')
+        if pregunta_id:
+            self.fields['filas_matriz'].queryset = FilaMatrizPregunta.objects.filter(
+                pregunta_id=pregunta_id
+            ).order_by('orden', 'pk')
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        encuesta = cleaned.get('encuesta')
+        pregunta = cleaned.get('pregunta')
+        if encuesta and pregunta and pregunta.encuesta_id != encuesta.pk:
+            self.add_error('pregunta', 'La pregunta no pertenece a la encuesta.')
+        return cleaned
+
+
+IndicadorFuenteFormSet = inlineformset_factory(
+    IndicadorInstitucional,
+    IndicadorFuenteEncuesta,
+    form=IndicadorFuenteEncuestaForm,
+    extra=1,
+    can_delete=True,
+)
+
+
+class TableroIndicadoresForm(forms.ModelForm):
+    class Meta:
+        model = TableroIndicadores
+        fields = ['nombre', 'descripcion', 'activo']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': _FORM_INPUT}),
+            'descripcion': forms.Textarea(attrs={'class': _FORM_TEXTAREA, 'rows': 3}),
+            'activo': forms.CheckboxInput(),
+        }
+
+
+class TableroIndicadorItemForm(forms.ModelForm):
+    class Meta:
+        model = TableroIndicadorItem
+        fields = ['indicador', 'orden']
+        widgets = {
+            'indicador': forms.Select(attrs={'class': _FORM_SELECT}),
+            'orden': forms.NumberInput(attrs={'class': _FORM_INPUT, 'min': 1}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['indicador'].queryset = IndicadorInstitucional.objects.filter(
+            activo=True
+        ).order_by('codigo', 'nombre')
+
+
+TableroItemFormSet = inlineformset_factory(
+    TableroIndicadores,
+    TableroIndicadorItem,
+    form=TableroIndicadorItemForm,
+    extra=1,
+    can_delete=True,
+)

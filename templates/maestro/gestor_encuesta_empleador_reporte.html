@@ -1,0 +1,79 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Reporte · {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_heading %}Reporte por pregunta{% endblock %}
+{% block dashboard_subtitle %}Encuesta empleadores: {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_empleador_lista' %}">Encuestas empleadores</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <a href="{% url 'maestro:gestor_encuesta_empleador_detalle' encuesta.pk %}">{{ encuesta.titulo }}</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>Por pregunta</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Reporte por pregunta</h3>
+            <p class="egresado-card__text">
+                {{ resumen.total_respuestas }} respuesta{{ resumen.total_respuestas|pluralize }}.
+                {% if resumen.fecha_min and resumen.fecha_max %}
+                Entre {{ resumen.fecha_min|date:"d/m/Y" }} y {{ resumen.fecha_max|date:"d/m/Y" }}.
+                {% endif %}
+            </p>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_empleador_detalle' encuesta.pk %}">Volver</a>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_empleador_reporte_respuestas' encuesta.pk %}">Ver respuestas</a>
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_empleador_reporte_excel' encuesta.pk %}">Descargar Excel</a>
+        </div>
+    </div>
+</section>
+{% if items %}
+<section class="egresado-grid encuesta-detalle-preguntas">
+    {% for item in items %}
+    <article class="egresado-card egresado-card--wide">
+        <h3 class="egresado-card__title">#{{ item.pregunta.orden }} — {{ item.pregunta.titulo }}</h3>
+        <p class="egresado-card__text">{{ item.pregunta.get_tipo_display }}</p>
+        {% if item.opciones %}
+        <ul>
+            {% for op in item.opciones %}
+            <li>{{ op.texto }}: {{ op.count }} ({{ op.pct }}%)</li>
+            {% endfor %}
+        </ul>
+        {% elif item.matriz_filas %}
+        {% for fila in item.matriz_filas %}
+        <p class="egresado-card__text"><strong>{{ fila.fila_texto|default:fila.texto }}</strong></p>
+        <ul>
+            {% for op in fila.columnas|default:fila.opciones %}
+            <li>{{ op.texto }}: {{ op.count }}</li>
+            {% endfor %}
+        </ul>
+        {% endfor %}
+        {% elif item.respuestas %}
+        <ul>
+            {% for r in item.respuestas %}
+            <li>{{ r }}</li>
+            {% endfor %}
+        </ul>
+        {% elif item.valores %}
+        <ul>
+            {% for v in item.valores %}
+            <li>{{ v }}</li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="egresado-card__text">Sin datos aún.</p>
+        {% endif %}
+    </article>
+    {% endfor %}
+</section>
+{% else %}
+<section class="egresado-card egresado-card--wide">
+    <p class="egresado-card__text">Aún no hay respuestas.</p>
+</section>
+{% endif %}
+{% endblock %}

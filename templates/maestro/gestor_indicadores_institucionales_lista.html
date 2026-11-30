@@ -1,0 +1,87 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}Gestores · Indicadores institucionales{% endblock %}
+{% block dashboard_heading %}Indicadores institucionales{% endblock %}
+{% block dashboard_subtitle %}Defina indicadores a partir de encuestas o SQL y agrúpelos en tableros.{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Indicadores</h3>
+            <p class="egresado-card__text">{{ indicadores|length }} definido{{ indicadores|length|pluralize:"s" }}.</p>
+        </div>
+        <div class="egresado-actions">
+            {% if puede_editar %}
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_indicador_institucional_crear' %}">Nuevo indicador</a>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_tablero_indicadores_crear' %}">Nuevo tablero</a>
+            {% endif %}
+        </div>
+    </div>
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Nombre</th>
+                    <th>Tipo</th>
+                    <th>Estado</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ind in indicadores %}
+                <tr>
+                    <td>{{ ind.codigo|default:"—" }}</td>
+                    <td>{{ ind.nombre }}</td>
+                    <td>{{ ind.get_tipo_display }}</td>
+                    <td>{% if ind.activo %}Activo{% else %}Inactivo{% endif %}</td>
+                    <td class="egresado-actions">
+                        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicador_institucional_detalle' ind.pk %}">Ver</a>
+                        {% if puede_editar %}
+                        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicador_institucional_editar' ind.pk %}">Editar</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5">Aún no hay indicadores. Cree el primero.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Tableros</h3>
+            <p class="egresado-card__text">{{ tableros|length }} activo{{ tableros|length|pluralize:"s" }}.</p>
+        </div>
+    </div>
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Indicadores</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in tableros %}
+                <tr>
+                    <td>{{ t.nombre }}</td>
+                    <td>{{ t.indicadores.count }}</td>
+                    <td class="egresado-actions">
+                        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_tablero_indicadores_detalle' t.pk %}">Ver</a>
+                        {% if puede_editar %}
+                        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_tablero_indicadores_editar' t.pk %}">Editar</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="3">No hay tableros activos.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

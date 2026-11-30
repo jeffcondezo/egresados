@@ -59,6 +59,24 @@
                 </a>
                 {% endif %}
                 <a
+                    class="egresado-sidebar__link{% if dashboard_section == 'indicadores_institucionales' %} egresado-sidebar__link--active{% endif %}"
+                    href="{% url 'maestro:gestor_indicadores_institucionales' %}"
+                >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h10"/><circle cx="18" cy="19" r="2"/></svg>
+                    </span>
+                    <span class="egresado-sidebar__link-text">Indicadores institucionales</span>
+                </a>
+                <a
+                    class="egresado-sidebar__link{% if dashboard_section == 'licenciamiento' %} egresado-sidebar__link--active{% endif %}"
+                    href="{% url 'maestro:gestor_licenciamiento' %}"
+                >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg>
+                    </span>
+                    <span class="egresado-sidebar__link-text">Licenciamiento</span>
+                </a>
+                <a
                     class="egresado-sidebar__link{% if dashboard_section == 'encuestas' %} egresado-sidebar__link--active{% endif %}"
                     href="{% url 'maestro:gestor_encuestas_lista' %}"
                 >
@@ -66,6 +84,15 @@
                         <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
                     </span>
                     <span class="egresado-sidebar__link-text">Encuestas</span>
+                </a>
+                <a
+                    class="egresado-sidebar__link{% if dashboard_section == 'encuestas_empleadores' %} egresado-sidebar__link--active{% endif %}"
+                    href="{% url 'maestro:gestor_encuestas_empleador_lista' %}"
+                >
+                    <span class="egresado-sidebar__link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </span>
+                    <span class="egresado-sidebar__link-text">Encuestas empleadores</span>
                 </a>
                 {% include "maestro/partials/gestor_sidebar_reportes.html" %}
                 {% if not user.acceso_restringido_escuela %}

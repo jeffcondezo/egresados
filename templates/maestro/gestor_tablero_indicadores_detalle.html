@@ -1,0 +1,62 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Tablero · {{ tablero.nombre }}{% endblock %}
+{% block dashboard_heading %}{{ tablero.nombre }}{% endblock %}
+{% block dashboard_subtitle %}{{ tablero.descripcion|default:"Resultados del tablero con los filtros aplicados." }}{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Tablero</h3>
+        </div>
+        <div class="egresado-actions">
+            {% if puede_editar %}
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_tablero_indicadores_editar' tablero.pk %}">Editar</a>
+            {% endif %}
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_tablero_indicadores_excel' tablero.pk %}?{{ request.GET.urlencode }}">Excel</a>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicadores_institucionales' %}">Listado</a>
+        </div>
+    </div>
+</section>
+
+{% include "maestro/partials/gestor_reporte_filtros.html" %}
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Indicador</th>
+                    <th>Valor</th>
+                    <th>N / D</th>
+                    <th>Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in resultados %}
+                <tr>
+                    <td>{{ r.codigo|default:"—" }}</td>
+                    <td>{{ r.nombre }}</td>
+                    <td>
+                        {% if r.error %}
+                        <span class="egresado-form__hint">{{ r.error }}</span>
+                        {% elif r.valor is not None %}
+                        {{ r.valor }}{% if r.unidad == '%' %}%{% else %} {{ r.unidad }}{% endif %}
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td>{{ r.numerador }} / {{ r.denominador }}</td>
+                    <td>
+                        <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicador_institucional_detalle' r.indicador_id %}">Ver</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5">El tablero no tiene indicadores.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

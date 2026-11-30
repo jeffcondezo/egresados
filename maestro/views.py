@@ -76,6 +76,7 @@ from .forms import (
     ConfiguracionLoginEgresadoForm,
     EgresadoActivacionApellidoForm,
     EgresadoActivacionPasswordForm,
+    EgresadoCambiarPasswordForm,
     EgresadoDNForm,
     EgresadoIngresoPasswordForm,
     EgresadoPerfilForm,
@@ -608,9 +609,12 @@ def gestor_egresado_crear(request: HttpRequest) -> HttpResponse:
     )
 
 
-@gestor_admin_required
+@gestor_completo_required
 def gestor_egresado_editar(request: HttpRequest, pk: int) -> HttpResponse:
     egresado = get_object_or_404(Egresado, pk=pk)
+    next_url = (request.GET.get('next') or request.POST.get('next') or '').strip()
+    if next_url and not next_url.startswith('/'):
+        next_url = ''
 
     if request.method == 'POST':
         form = GestorEgresadoEditarForm(request.POST, instance=egresado)
@@ -623,19 +627,28 @@ def gestor_egresado_editar(request: HttpRequest, pk: int) -> HttpResponse:
                 request,
                 f'Datos actualizados para {egresado.nombre_completo}.',
             )
+            if next_url:
+                return redirect(next_url)
             return redirect('maestro:gestor_egresado_editar', pk=egresado.pk)
     else:
         form = GestorEgresadoEditarForm(instance=egresado)
         formset = EgresadoTrayectoriaFormSet(instance=egresado)
 
+    volver_url = next_url or reverse('maestro:gestor_egresados_usuarios')
+    desde_consulta = 'gestores/alumnos' in (next_url or '')
     return render(
         request,
         'maestro/gestor_egresado_editar.html',
         {
-            'dashboard_section': 'usuarios_egresados',
+            'dashboard_section': (
+                'consulta_alumnos' if desde_consulta else 'usuarios_egresados'
+            ),
             'egresado': egresado,
             'form': form,
             'formset': formset,
+            'next_url': next_url,
+            'volver_url': volver_url,
+            'puede_reset_password': getattr(request.user, 'es_administrador', False),
         },
     )
 
@@ -766,7 +779,11 @@ def _get_encuesta_gestor(pk: int, gestor=None) -> Encuesta:
 
 
 def _encuestas_para_gestor(gestor):
-    qs = Encuesta.objects.annotate(num_preguntas=Count('preguntas')).order_by('-actualizado_en')
+    qs = (
+        Encuesta.objects.filter(destino=Encuesta.DESTINO_EGRESADO)
+        .annotate(num_preguntas=Count('preguntas'))
+        .order_by('-actualizado_en')
+    )
     if not getattr(gestor, 'acceso_restringido_escuela', False):
         return qs
     return [encuesta for encuesta in qs if gestor.puede_gestionar_encuesta(encuesta)]
@@ -1072,6 +1089,7 @@ def gestor_encuesta_reporte(request: HttpRequest, pk: int) -> HttpResponse:
     resumen = resumen_encuesta(encuesta, respuestas_qs=respuestas_qs)
     items = resultados_por_pregunta(encuesta, respuestas_qs=respuestas_qs)
     meta = metadata_preguntas(encuesta)
+    asistencia = resumen_asistencia(encuesta, filtros)
 
     return render(
         request,
@@ -1083,6 +1101,9 @@ def gestor_encuesta_reporte(request: HttpRequest, pk: int) -> HttpResponse:
             'items': items,
             'meta_reportes': meta,
             'filtros': filtros,
+            'asistencia': asistencia,
+            'limpiar_url': reverse('maestro:gestor_encuesta_reporte', args=[encuesta.pk]),
+            'incluir_filtro_pregunta': True,
             'query_string': _query_reporte(request),
         },
     )
@@ -1109,6 +1130,8 @@ def gestor_encuesta_reporte_completados(request: HttpRequest, pk: int) -> HttpRe
             'filtros': filtros,
             'completados_page': completados_page,
             'filas': filas,
+            'limpiar_url': reverse('maestro:gestor_encuesta_reporte_completados', args=[encuesta.pk]),
+            'incluir_filtro_pregunta': False,
             'query_string': _query_filtros_asistencia(request, incluir_fechas=True),
         },
     )
@@ -1131,11 +1154,13 @@ def gestor_encuesta_reporte_pendientes(request: HttpRequest, pk: int) -> HttpRes
             **_contexto_sidebar_reporte(encuesta=encuesta, reporte_tipo=REPORTE_TIPO_PENDIENTES),
             'encuesta': encuesta,
             'asistencia': resumen_asistencia(encuesta, filtros),
-            'meta_reportes': metadata_preguntas(encuesta),
+            'meta_reportes': metadata_preguntas(encuesta, origen_catalogo='elegibles'),
             'filtros': filtros,
             'pendientes_page': pendientes_page,
             'filas': filas,
-            'query_string': _query_filtros_asistencia(request, incluir_fechas=False),
+            'limpiar_url': reverse('maestro:gestor_encuesta_reporte_pendientes', args=[encuesta.pk]),
+            'incluir_filtro_pregunta': False,
+            'query_string': _query_filtros_asistencia(request, incluir_fechas=True),
         },
     )
 
@@ -1205,8 +1230,10 @@ def gestor_encuesta_reporte_excel(request: HttpRequest, pk: int) -> HttpResponse
     ws = wb.create_sheet('Respuestas')
     base_headers = [
         'respuesta_id',
-        'completada_en',
+        'fecha_respuesta',
+        'hora_respuesta',
         'dni',
+        'codigo',
         'apellido_paterno',
         'apellido_materno',
         'nombres',
@@ -1217,8 +1244,10 @@ def gestor_encuesta_reporte_excel(request: HttpRequest, pk: int) -> HttpResponse
         ws.append(
             [
                 row['respuesta_id'],
-                row['completada_en'].isoformat() if row['completada_en'] else '',
+                row.get('fecha_respuesta') or '',
+                row.get('hora_respuesta') or '',
                 row['dni'],
+                row.get('codigo') or '',
                 row['apellido_paterno'],
                 row['apellido_materno'],
                 row['nombres'],
@@ -1430,6 +1459,84 @@ def gestor_pregunta_eliminar(request: HttpRequest, pk: int, pregunta_pk: int) ->
     pregunta = _get_pregunta_encuesta(pk, pregunta_pk, request.user)
     pregunta.delete()
     messages.success(request, 'Pregunta eliminada.')
+    return redirect('maestro:gestor_encuesta_editar', pk=encuesta.pk)
+
+
+def _reglas_visibilidad_respetan_orden(
+    encuesta: Encuesta,
+    orden_por_id: dict[int, int],
+) -> bool:
+    """True si todas las visibles quedan después de su disparadora."""
+    reglas = encuesta.reglas_visibilidad.prefetch_related('preguntas_visibles')
+    for regla in reglas:
+        orden_disp = orden_por_id.get(regla.pregunta_disparadora_id)
+        if orden_disp is None:
+            continue
+        for visible in regla.preguntas_visibles.all():
+            orden_vis = orden_por_id.get(visible.pk)
+            if orden_vis is None:
+                continue
+            if orden_vis <= orden_disp:
+                return False
+    return True
+
+
+@gestor_login_required
+@require_POST
+def gestor_pregunta_mover(request: HttpRequest, pk: int, pregunta_pk: int) -> HttpResponse:
+    encuesta = _get_encuesta_gestor(pk, request.user)
+    bloqueo = _redirect_si_no_editable(request, encuesta)
+    if bloqueo:
+        return bloqueo
+
+    pregunta = _get_pregunta_encuesta(pk, pregunta_pk, request.user)
+    direccion = (request.POST.get('direccion') or '').strip().lower()
+    if direccion not in {'arriba', 'abajo'}:
+        messages.error(request, 'Dirección de movimiento no válida.')
+        return redirect('maestro:gestor_encuesta_editar', pk=encuesta.pk)
+
+    preguntas = list(encuesta.preguntas.order_by('orden', 'pk'))
+    try:
+        idx = next(i for i, p in enumerate(preguntas) if p.pk == pregunta.pk)
+    except StopIteration:
+        raise Http404()
+
+    if direccion == 'arriba':
+        if idx == 0:
+            messages.info(request, 'La pregunta ya está en la primera posición.')
+            return redirect('maestro:gestor_encuesta_editar', pk=encuesta.pk)
+        vecina = preguntas[idx - 1]
+    else:
+        if idx >= len(preguntas) - 1:
+            messages.info(request, 'La pregunta ya está en la última posición.')
+            return redirect('maestro:gestor_encuesta_editar', pk=encuesta.pk)
+        vecina = preguntas[idx + 1]
+
+    orden_por_id = {p.pk: p.orden for p in preguntas}
+    orden_por_id[pregunta.pk], orden_por_id[vecina.pk] = (
+        orden_por_id[vecina.pk],
+        orden_por_id[pregunta.pk],
+    )
+    if not _reglas_visibilidad_respetan_orden(encuesta, orden_por_id):
+        messages.error(
+            request,
+            'No se puede mover: una pregunta condicional quedaría antes o '
+            'en la misma posición que su pregunta disparadora.',
+        )
+        return redirect('maestro:gestor_encuesta_editar', pk=encuesta.pk)
+
+    with transaction.atomic():
+        orden_a = pregunta.orden
+        orden_b = vecina.orden
+        # Evitar colisión temporal si hubiera constraint/unique en el futuro.
+        pregunta.orden = 0
+        pregunta.save(update_fields=['orden'])
+        vecina.orden = orden_a
+        vecina.save(update_fields=['orden'])
+        pregunta.orden = orden_b
+        pregunta.save(update_fields=['orden'])
+
+    messages.success(request, 'Orden de la pregunta actualizado.')
     return redirect('maestro:gestor_encuesta_editar', pk=encuesta.pk)
 
 
@@ -1822,6 +1929,31 @@ def egresado_perfil(request: HttpRequest) -> HttpResponse:
             'trayectorias': trayectorias,
             'dashboard_section': 'perfil',
             'puede_descargar_constancia': puede_descargar_constancia(egresado),
+        },
+    )
+
+
+def egresado_cambiar_password(request: HttpRequest) -> HttpResponse:
+    egresado = _egresado_autenticado(request)
+    if not egresado:
+        return redirect('maestro:egresado_ingreso_dni')
+
+    if request.method == 'POST':
+        form = EgresadoCambiarPasswordForm(egresado, request.POST)
+        if form.is_valid():
+            egresado.set_password(form.cleaned_data['password1'])
+            messages.success(request, 'Su contraseña se actualizó correctamente.')
+            return redirect('maestro:egresado_perfil')
+    else:
+        form = EgresadoCambiarPasswordForm(egresado)
+
+    return render(
+        request,
+        'maestro/egresado_cambiar_password.html',
+        {
+            'egresado': egresado,
+            'form': form,
+            'dashboard_section': 'perfil',
         },
     )
 

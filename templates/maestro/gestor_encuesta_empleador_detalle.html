@@ -1,0 +1,85 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · {{ encuesta.titulo }}{% endblock %}
+{% block dashboard_heading %}{{ encuesta.titulo }}{% endblock %}
+{% block dashboard_subtitle %}
+Estado: <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ encuesta.get_estado_display }}</span>
+{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_empleador_lista' %}">Encuestas empleadores</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>{{ encuesta.titulo }}</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Resumen</h3>
+            {% if encuesta.descripcion %}
+            <p class="egresado-card__text">{{ encuesta.descripcion }}</p>
+            {% endif %}
+            <p class="egresado-card__text">{{ preguntas|length }} pregunta{{ preguntas|length|pluralize }}</p>
+        </div>
+        <div class="egresado-actions">
+            {% if encuesta.es_editable %}
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_empleador_editar' encuesta.pk %}">Editar</a>
+            {% endif %}
+            {% if encuesta.estado == 'publicada' and not user.acceso_restringido_escuela %}
+            <form method="post" action="{% url 'maestro:gestor_encuesta_empleador_despublicar' encuesta.pk %}" class="encuesta-inline-form">
+                {% csrf_token %}
+                <button type="submit" class="egresado-btn egresado-btn--ghost egresado-btn--danger" onclick="return confirm('¿Despublicar? El enlace dejará de aceptar respuestas.');">Despublicar</button>
+            </form>
+            {% endif %}
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_empleador_reporte' encuesta.pk %}">Reporte</a>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuestas_empleador_lista' %}">Listado</a>
+        </div>
+    </div>
+</section>
+
+{% if enlace_publico %}
+<section class="egresado-card egresado-card--wide">
+    <h3 class="egresado-card__title">Enlace público</h3>
+    <p class="egresado-card__text">Comparta este enlace con los empleadores. No requiere usuario ni contraseña.</p>
+    <div class="egresado-form__field egresado-form__field--wide">
+        <input class="egresado-form__input" type="text" id="enlace-publico" readonly value="{{ enlace_publico }}">
+    </div>
+    <div class="egresado-form__actions">
+        <button type="button" class="egresado-btn egresado-btn--primary" id="btn-copiar-enlace">Copiar enlace</button>
+        <a class="egresado-btn egresado-btn--ghost" href="{{ enlace_publico }}" target="_blank" rel="noopener">Abrir</a>
+    </div>
+</section>
+<script>
+(function () {
+    var btn = document.getElementById('btn-copiar-enlace');
+    var input = document.getElementById('enlace-publico');
+    if (!btn || !input) return;
+    btn.addEventListener('click', function () {
+        input.select();
+        navigator.clipboard.writeText(input.value).then(function () {
+            btn.textContent = 'Copiado';
+            setTimeout(function () { btn.textContent = 'Copiar enlace'; }, 1500);
+        });
+    });
+})();
+</script>
+{% endif %}
+
+{% if preguntas %}
+<section class="egresado-grid">
+    {% for pregunta in preguntas %}
+    <article class="egresado-card egresado-card--wide encuesta-preview-card">
+        <div class="egresado-card__header">
+            <div>
+                <p class="egresado-hero__eyebrow">Pregunta {{ pregunta.orden }}{% if pregunta.es_validador %} · Validador{% endif %}</p>
+                <h3 class="egresado-card__title">{{ pregunta.titulo }}{% if pregunta.obligatoria %} <span class="encuesta-required">*</span>{% endif %}</h3>
+                <p class="egresado-card__text">{{ pregunta.get_tipo_display }}</p>
+            </div>
+        </div>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

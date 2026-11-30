@@ -1,3 +1,5 @@
+from typing import Optional
+
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
@@ -253,6 +255,11 @@ class Egresado(models.Model):
         null=True,
         blank=True,
     )
+    registrado_en = models.DateTimeField(
+        'Fecha de registro',
+        auto_now_add=True,
+        help_text='Fecha y hora en que el egresado se registró en el portal.',
+    )
     datos_actualizados_en = models.DateTimeField('Datos actualizados en', null=True, blank=True)
 
     class Meta:
@@ -375,6 +382,12 @@ class Encuesta(models.Model):
         (ESTADO_BORRADOR, 'Borrador'),
         (ESTADO_PUBLICADA, 'Publicada'),
     ]
+    DESTINO_EGRESADO = 'egresado'
+    DESTINO_EMPLEADOR = 'empleador'
+    DESTINO_CHOICES = [
+        (DESTINO_EGRESADO, 'Egresados'),
+        (DESTINO_EMPLEADOR, 'Empleadores'),
+    ]
     ALCANCE_TODOS = 'todos'
     ALCANCE_ESCUELA = 'escuela'
     ALCANCE_CHOICES = [
@@ -393,6 +406,20 @@ class Encuesta(models.Model):
 
     titulo = models.CharField('Título', max_length=200)
     descripcion = models.TextField('Descripción', blank=True)
+    destino = models.CharField(
+        'Destino',
+        max_length=20,
+        choices=DESTINO_CHOICES,
+        default=DESTINO_EGRESADO,
+        db_index=True,
+    )
+    enlace_publico_token = models.UUIDField(
+        'Token de enlace público',
+        null=True,
+        blank=True,
+        unique=True,
+        editable=False,
+    )
     nivel = models.CharField(
         'Dirigida a',
         max_length=30,
@@ -459,9 +486,22 @@ class Encuesta(models.Model):
     def es_editable(self) -> bool:
         return self.estado == self.ESTADO_BORRADOR
 
+    @property
+    def es_para_empleador(self) -> bool:
+        return self.destino == self.DESTINO_EMPLEADOR
+
+    @property
+    def es_para_egresado(self) -> bool:
+        return self.destino == self.DESTINO_EGRESADO
+
+    def pregunta_validadora(self) -> Optional['Pregunta']:
+        return self.preguntas.filter(es_validador=True).first()
+
     def puede_publicarse(self) -> bool:
         preguntas = list(self.preguntas.all())
         if not preguntas:
+            return False
+        if self.es_para_empleador and not any(p.es_validador for p in preguntas):
             return False
         for pregunta in preguntas:
             if pregunta.requiere_opciones() and pregunta.opciones.count() < 2:
@@ -473,6 +513,17 @@ class Encuesta(models.Model):
             except ValidationError:
                 return False
         return True
+
+    def asegurar_enlace_publico(self) -> None:
+        """Genera token público si es encuesta de empleador y aún no tiene."""
+        if not self.es_para_empleador:
+            return
+        if self.enlace_publico_token:
+            return
+        import uuid
+
+        self.enlace_publico_token = uuid.uuid4()
+        self.save(update_fields=['enlace_publico_token', 'actualizado_en'])
 
     def _cumple_audiencia_perfil(self, perfil: dict) -> bool:
         nivel = perfil.get('nivel_academico') or ''
@@ -544,6 +595,8 @@ class Encuesta(models.Model):
         )
 
     def visible_para_egresado(self, egresado: 'Egresado') -> bool:
+        if not self.es_para_egresado:
+            return False
         if self.estado != self.ESTADO_PUBLICADA:
             return False
         perfiles = egresado.perfiles_academicos()
@@ -607,6 +660,12 @@ class Pregunta(models.Model):
     ]
     TIPOS_SELECCION = {TIPO_SELECCION_UNICA, TIPO_SELECCION_MULTIPLE}
     TIPOS_CON_OPCIONES = TIPOS_SELECCION | {TIPO_MATRIZ_SELECCION}
+    TIPOS_VALIDADOR = {TIPO_TEXTO_CORTO, TIPO_ENTERO}
+    TIPO_CHOICES_EMPLEADOR = [
+        (tipo, etiqueta)
+        for tipo, etiqueta in TIPO_CHOICES
+        if tipo != 'seleccion_multiple_cursos'
+    ]
 
     encuesta = models.ForeignKey(
         Encuesta,
@@ -624,6 +683,14 @@ class Pregunta(models.Model):
         null=True,
     )
     obligatoria = models.BooleanField('Obligatoria', default=True)
+    es_validador = models.BooleanField(
+        'Usar como validador único',
+        default=False,
+        help_text=(
+            'Si está activo, el valor de esta pregunta (p. ej. DNI) no puede repetirse '
+            'en otra respuesta de la misma encuesta.'
+        ),
+    )
     alcance = models.CharField(
         'Alcance',
         max_length=20,
@@ -673,6 +740,27 @@ class Pregunta(models.Model):
                 raise ValidationError(
                     {'texto_maximo': 'Indique un máximo de caracteres mayor a cero.'}
                 )
+        if self.es_validador:
+            if self.tipo not in self.TIPOS_VALIDADOR:
+                raise ValidationError(
+                    {
+                        'es_validador': (
+                            'El validador solo puede usarse en preguntas de texto corto o número entero.'
+                        )
+                    }
+                )
+            if not self.obligatoria:
+                raise ValidationError(
+                    {'obligatoria': 'La pregunta validadora debe ser obligatoria.'}
+                )
+            if self.encuesta_id:
+                qs = self.encuesta.preguntas.filter(es_validador=True)
+                if self.pk:
+                    qs = qs.exclude(pk=self.pk)
+                if qs.exists():
+                    raise ValidationError(
+                        {'es_validador': 'Ya existe una pregunta validadora en esta encuesta.'}
+                    )
         if self.alcance == Encuesta.ALCANCE_ESCUELA and not (self.escuela or '').strip():
             raise ValidationError({'escuela': 'Seleccione la escuela para esta pregunta.'})
         if self.alcance == Encuesta.ALCANCE_TODOS:
@@ -683,6 +771,8 @@ class Pregunta(models.Model):
             self.texto_maximo = None
         elif self.texto_maximo is None:
             self.texto_maximo = 255
+        if self.tipo not in self.TIPOS_VALIDADOR:
+            self.es_validador = False
         super().save(*args, **kwargs)
         if not self.requiere_opciones():
             self.opciones.all().delete()
@@ -822,6 +912,25 @@ class RespuestaEncuesta(models.Model):
         on_delete=models.CASCADE,
         related_name='respuestas_encuestas',
         verbose_name='Egresado',
+        null=True,
+        blank=True,
+    )
+    # Reservado para V2: empleador evalúa a un egresado concreto.
+    egresado_evaluado = models.ForeignKey(
+        Egresado,
+        on_delete=models.SET_NULL,
+        related_name='evaluaciones_empleador',
+        verbose_name='Egresado evaluado',
+        null=True,
+        blank=True,
+    )
+    valor_validador = models.CharField(
+        'Valor validador',
+        max_length=64,
+        blank=True,
+        null=True,
+        db_index=True,
+        help_text='Valor normalizado de la pregunta validadora (p. ej. DNI).',
     )
     completada_en = models.DateTimeField('Completada en', auto_now_add=True)
     actualizada_en = models.DateTimeField('Actualizada en', null=True, blank=True)
@@ -834,10 +943,27 @@ class RespuestaEncuesta(models.Model):
                 fields=['encuesta', 'egresado'],
                 name='uniq_respuesta_encuesta_egresado',
             ),
+            models.UniqueConstraint(
+                fields=['encuesta', 'valor_validador'],
+                name='uniq_respuesta_encuesta_validador',
+            ),
         ]
 
     def __str__(self) -> str:
-        return f'{self.egresado} — {self.encuesta}'
+        if self.egresado_id:
+            return f'{self.egresado} — {self.encuesta}'
+        if self.valor_validador:
+            return f'{self.valor_validador} — {self.encuesta}'
+        return f'Respuesta #{self.pk} — {self.encuesta}'
+
+    def clean(self) -> None:
+        super().clean()
+        if self.encuesta_id and self.encuesta.es_para_egresado and not self.egresado_id:
+            raise ValidationError({'egresado': 'La respuesta de egresado requiere un egresado.'})
+        if self.encuesta_id and self.encuesta.es_para_empleador and not self.valor_validador:
+            raise ValidationError(
+                {'valor_validador': 'La respuesta de empleador requiere valor validador.'}
+            )
 
 
 class PublicacionBolsaLaboral(models.Model):
@@ -955,6 +1081,8 @@ class EventoAuditoriaEncuesta(models.Model):
         on_delete=models.CASCADE,
         related_name='eventos_auditoria_encuesta',
         verbose_name='Egresado',
+        null=True,
+        blank=True,
     )
     registrado_en = models.DateTimeField('Registrado en', auto_now_add=True)
     snapshot_antes = models.JSONField('Estado anterior', default=dict, blank=True)
@@ -967,7 +1095,8 @@ class EventoAuditoriaEncuesta(models.Model):
         ordering = ['-registrado_en', '-pk']
 
     def __str__(self) -> str:
-        return f'{self.get_tipo_display()} — {self.egresado} — {self.encuesta}'
+        quien = self.egresado or f'respuesta #{self.respuesta_encuesta_id}'
+        return f'{self.get_tipo_display()} — {quien} — {self.encuesta}'
 
     @property
     def total_cambios(self) -> int:
@@ -1092,3 +1221,169 @@ class RespuestaMatriz(models.Model):
                 name='uniq_respuesta_matriz_fila',
             ),
         ]
+
+
+class IndicadorInstitucional(models.Model):
+    """Indicador configurable (encuesta y/o SQL) para tableros UNHEVAL."""
+
+    TIPO_PORCENTAJE_ENCUESTA = 'porcentaje_encuesta'
+    TIPO_TIEMPO_EGRESO_TITULO = 'tiempo_egreso_titulo'
+    TIPO_PCT_TITULO_2_ANIOS = 'pct_titulo_en_2_anios'
+    TIPO_CHOICES = [
+        (TIPO_PORCENTAJE_ENCUESTA, 'Porcentaje desde encuesta'),
+        (TIPO_TIEMPO_EGRESO_TITULO, 'Tiempo promedio egreso → título (SQL)'),
+        (TIPO_PCT_TITULO_2_ANIOS, '% titulado en ≤ 2 años post-egreso (SQL)'),
+    ]
+
+    codigo = models.CharField('Código', max_length=40, blank=True, db_index=True)
+    nombre = models.CharField('Nombre', max_length=220)
+    descripcion = models.TextField('Descripción', blank=True)
+    tipo = models.CharField('Tipo', max_length=40, choices=TIPO_CHOICES)
+    activo = models.BooleanField('Activo', default=True)
+    excluir_no_aplica = models.BooleanField(
+        'Excluir «No aplica» del denominador',
+        default=True,
+        help_text='Solo aplica a indicadores de porcentaje desde encuesta.',
+    )
+    opciones_positivas = models.ManyToManyField(
+        OpcionPregunta,
+        blank=True,
+        related_name='indicadores_positivos',
+        verbose_name='Opciones positivas',
+    )
+    creado_por = models.ForeignKey(
+        Gestor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='indicadores_creados',
+        verbose_name='Creado por',
+    )
+    creado_en = models.DateTimeField('Creado en', auto_now_add=True)
+    actualizado_en = models.DateTimeField('Actualizado en', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Indicador institucional'
+        verbose_name_plural = 'Indicadores institucionales'
+        ordering = ['codigo', 'nombre', 'pk']
+
+    def __str__(self) -> str:
+        if self.codigo:
+            return f'{self.codigo} — {self.nombre}'
+        return self.nombre
+
+    @property
+    def es_encuesta(self) -> bool:
+        return self.tipo == self.TIPO_PORCENTAJE_ENCUESTA
+
+    @property
+    def es_sql(self) -> bool:
+        return self.tipo in (
+            self.TIPO_TIEMPO_EGRESO_TITULO,
+            self.TIPO_PCT_TITULO_2_ANIOS,
+        )
+
+
+class IndicadorFuenteEncuesta(models.Model):
+    indicador = models.ForeignKey(
+        IndicadorInstitucional,
+        on_delete=models.CASCADE,
+        related_name='fuentes',
+        verbose_name='Indicador',
+    )
+    encuesta = models.ForeignKey(
+        Encuesta,
+        on_delete=models.CASCADE,
+        related_name='fuentes_indicador',
+        verbose_name='Encuesta',
+    )
+    pregunta = models.ForeignKey(
+        Pregunta,
+        on_delete=models.CASCADE,
+        related_name='fuentes_indicador',
+        verbose_name='Pregunta',
+    )
+    filas_matriz = models.ManyToManyField(
+        FilaMatrizPregunta,
+        blank=True,
+        related_name='fuentes_indicador',
+        verbose_name='Filas de matriz',
+        help_text='Vacío = todas las filas de la pregunta matriz.',
+    )
+
+    class Meta:
+        verbose_name = 'Fuente de encuesta'
+        verbose_name_plural = 'Fuentes de encuesta'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['indicador', 'pregunta'],
+                name='uniq_indicador_fuente_pregunta',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.encuesta_id}:{self.pregunta_id}'
+
+    def clean(self) -> None:
+        super().clean()
+        if self.pregunta_id and self.encuesta_id and self.pregunta.encuesta_id != self.encuesta_id:
+            raise ValidationError({'pregunta': 'La pregunta no pertenece a la encuesta seleccionada.'})
+
+
+class TableroIndicadores(models.Model):
+    nombre = models.CharField('Nombre', max_length=200)
+    descripcion = models.TextField('Descripción', blank=True)
+    activo = models.BooleanField('Activo', default=True)
+    creado_por = models.ForeignKey(
+        Gestor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tableros_creados',
+        verbose_name='Creado por',
+    )
+    creado_en = models.DateTimeField('Creado en', auto_now_add=True)
+    actualizado_en = models.DateTimeField('Actualizado en', auto_now=True)
+    indicadores = models.ManyToManyField(
+        IndicadorInstitucional,
+        through='TableroIndicadorItem',
+        related_name='tableros',
+        blank=True,
+        verbose_name='Indicadores',
+    )
+
+    class Meta:
+        verbose_name = 'Tablero de indicadores'
+        verbose_name_plural = 'Tableros de indicadores'
+        ordering = ['nombre', 'pk']
+
+    def __str__(self) -> str:
+        return self.nombre
+
+
+class TableroIndicadorItem(models.Model):
+    tablero = models.ForeignKey(
+        TableroIndicadores,
+        on_delete=models.CASCADE,
+        related_name='items',
+    )
+    indicador = models.ForeignKey(
+        IndicadorInstitucional,
+        on_delete=models.CASCADE,
+        related_name='items_tablero',
+    )
+    orden = models.PositiveSmallIntegerField('Orden', default=1)
+
+    class Meta:
+        verbose_name = 'Ítem de tablero'
+        verbose_name_plural = 'Ítems de tablero'
+        ordering = ['orden', 'pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tablero', 'indicador'],
+                name='uniq_tablero_indicador',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.tablero_id}:{self.indicador_id}'

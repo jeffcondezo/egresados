@@ -80,6 +80,7 @@
                     <th>Situación</th>
                     <th>¿Puede ingresar?</th>
                     <th>En el sistema</th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
@@ -92,6 +93,18 @@
                     <td>{{ alumno.desc_sit_alum }}{% if alumno.id_sit_alum %} ({{ alumno.id_sit_alum }}){% endif %}</td>
                     <td>{% if alumno.puede_ingresar %}Sí{% else %}No{% endif %}</td>
                     <td>{{ alumno.estado_sistema }}</td>
+                    <td>
+                        {% if alumno.egresado_id %}
+                        <a
+                            class="egresado-btn egresado-btn--ghost egresado-btn--sm"
+                            href="{% url 'maestro:gestor_egresado_editar' alumno.egresado_id %}?next=/gestores/alumnos/%3Fdni%3D{{ alumno.dni|urlencode }}"
+                        >
+                            Editar
+                        </a>
+                        {% else %}
+                        <span class="egresado-form__hint">Sin cuenta local</span>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

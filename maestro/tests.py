@@ -29,6 +29,8 @@ from .models import (
     Encuesta,
     EventoAuditoriaEncuesta,
     FilaMatrizPregunta,
+    IndicadorFuenteEncuesta,
+    IndicadorInstitucional,
     ObligacionReenvioEncuesta,
     OpcionPregunta,
     Pregunta,
@@ -38,6 +40,8 @@ from .models import (
     RespuestaEncuesta,
     RespuestaMatriz,
     RespuestaPregunta,
+    TableroIndicadorItem,
+    TableroIndicadores,
 )
 
 def _imagen_prueba(nombre: str = 'test.png') -> SimpleUploadedFile:
@@ -97,6 +101,7 @@ class GestorConsultaAlumnosTests(TestCase):
             puede_ingresar=True,
             registrado_local=True,
             tiene_password=False,
+            egresado_id=self.alumno.pk,
         )
 
     def test_consulta_alumnos_inicia_vacia_sin_filtros(self) -> None:
@@ -124,11 +129,24 @@ class GestorConsultaAlumnosTests(TestCase):
         self.assertEqual(list(response.context['alumnos']), [self.alumno_sql])
         self.assertContains(response, 'Ana Lucia')
         self.assertContains(response, 'Pendiente activación')
+        self.assertContains(response, 'Editar')
+        self.assertContains(
+            response,
+            reverse('maestro:gestor_egresado_editar', args=[self.alumno.pk]),
+        )
         mock_buscar.assert_called_once_with(
             dni='12345678',
             codigo='',
             situaciones_permitidas=['2', '3', '4', '13', '14'],
         )
+
+    def test_gestor_puede_abrir_edicion_desde_consulta(self) -> None:
+        self.client.force_login(self.gestor)
+        response = self.client.get(
+            reverse('maestro:gestor_egresado_editar', args=[self.alumno.pk]),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.alumno.nombre_completo)
 
     @patch('maestro.views.buscar_alumnos_para_gestor')
     def test_consulta_alumnos_filtra_por_codigo(self, mock_buscar) -> None:
@@ -209,6 +227,39 @@ class GestorEncuestasTests(TestCase):
         )
         self.assertIn('attachment;', response['Content-Disposition'])
         self.assertIn(f'reporte_encuesta_{self.encuesta.pk}.xlsx', response['Content-Disposition'])
+
+    def test_reporte_excel_incluye_fecha_hora_y_codigo(self) -> None:
+        from datetime import datetime
+
+        from django.utils import timezone
+        from openpyxl import load_workbook
+
+        eg = Egresado.objects.create(
+            dni='55550001',
+            apellido_paterno='ZETA',
+            codigo='2018110099',
+            escuela='INGENIERÍA DE SISTEMAS',
+        )
+        resp = RespuestaEncuesta.objects.create(encuesta=self.encuesta, egresado=eg)
+        RespuestaEncuesta.objects.filter(pk=resp.pk).update(
+            completada_en=timezone.make_aware(datetime(2025, 3, 10, 14, 45, 30))
+        )
+
+        self.client.force_login(self.gestor)
+        response = self.client.get(
+            reverse('maestro:gestor_encuesta_reporte_excel', args=[self.encuesta.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        wb = load_workbook(io.BytesIO(response.content))
+        ws = wb['Respuestas']
+        headers = [c.value for c in ws[1]]
+        self.assertEqual(headers[1], 'fecha_respuesta')
+        self.assertEqual(headers[2], 'hora_respuesta')
+        self.assertEqual(headers[3], 'dni')
+        self.assertEqual(headers[4], 'codigo')
+        self.assertEqual(ws.cell(row=2, column=2).value, '2025-03-10')
+        self.assertEqual(ws.cell(row=2, column=3).value, '14:45:30')
+        self.assertEqual(ws.cell(row=2, column=5).value, '2018110099')
 
     def test_reporte_agrega_conteos_seleccion_unica(self) -> None:
         pregunta = Pregunta.objects.create(
@@ -683,6 +734,104 @@ class GestorEncuestasTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(ReglaVisibilidadPregunta.objects.exists())
 
+    def test_mover_pregunta_arriba_abajo(self) -> None:
+        p1 = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=1,
+            titulo='Primera',
+            tipo=Pregunta.TIPO_TEXTO_CORTO,
+        )
+        p2 = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=2,
+            titulo='Segunda',
+            tipo=Pregunta.TIPO_TEXTO_CORTO,
+        )
+        self.client.force_login(self.gestor)
+        url_mover = reverse(
+            'maestro:gestor_pregunta_mover',
+            args=[self.encuesta.pk, p2.pk],
+        )
+        response = self.client.post(url_mover, {'direccion': 'arriba'})
+        self.assertEqual(response.status_code, 302)
+        p1.refresh_from_db()
+        p2.refresh_from_db()
+        self.assertEqual(p2.orden, 1)
+        self.assertEqual(p1.orden, 2)
+
+        response = self.client.post(url_mover, {'direccion': 'abajo'})
+        self.assertEqual(response.status_code, 302)
+        p1.refresh_from_db()
+        p2.refresh_from_db()
+        self.assertEqual(p1.orden, 1)
+        self.assertEqual(p2.orden, 2)
+
+    def test_mover_pregunta_bloqueado_por_regla_visibilidad(self) -> None:
+        disparadora = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=1,
+            titulo='¿Trabaja?',
+            tipo=Pregunta.TIPO_SELECCION_UNICA,
+        )
+        op_si = OpcionPregunta.objects.create(pregunta=disparadora, texto='Sí', orden=1)
+        visible = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=2,
+            titulo='Detalle',
+            tipo=Pregunta.TIPO_TEXTO_LARGO,
+        )
+        regla = ReglaVisibilidadPregunta.objects.create(
+            encuesta=self.encuesta,
+            pregunta_disparadora=disparadora,
+            opcion=op_si,
+        )
+        regla.preguntas_visibles.add(visible)
+
+        self.client.force_login(self.gestor)
+        response = self.client.post(
+            reverse(
+                'maestro:gestor_pregunta_mover',
+                args=[self.encuesta.pk, visible.pk],
+            ),
+            {'direccion': 'arriba'},
+        )
+        self.assertEqual(response.status_code, 302)
+        disparadora.refresh_from_db()
+        visible.refresh_from_db()
+        self.assertEqual(disparadora.orden, 1)
+        self.assertEqual(visible.orden, 2)
+
+    def test_mover_pregunta_bloqueado_si_encuesta_publicada(self) -> None:
+        pregunta = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=1,
+            titulo='A',
+            tipo=Pregunta.TIPO_TEXTO_CORTO,
+        )
+        Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=2,
+            titulo='B',
+            tipo=Pregunta.TIPO_TEXTO_CORTO,
+        )
+        self.encuesta.estado = Encuesta.ESTADO_PUBLICADA
+        self.encuesta.save()
+        self.client.force_login(self.gestor)
+        response = self.client.post(
+            reverse(
+                'maestro:gestor_pregunta_mover',
+                args=[self.encuesta.pk, pregunta.pk],
+            ),
+            {'direccion': 'abajo'},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertRedirects(
+            response,
+            reverse('maestro:gestor_encuesta_detalle', args=[self.encuesta.pk]),
+        )
+        pregunta.refresh_from_db()
+        self.assertEqual(pregunta.orden, 1)
+
 
 class EncuestaAsistenciaReporteTests(TestCase):
     def setUp(self) -> None:
@@ -826,8 +975,12 @@ class EncuestaAsistenciaReporteTests(TestCase):
         self.assertEqual(ws_completados.max_row, 2)
         self.assertEqual(ws_completados['A2'].value, '91000001')
         self.assertEqual(ws_completados['B2'].value, 'COD-COMPLETO')
-        self.assertIn('Situación académica', [cell.value for cell in ws_completados[1]])
-        self.assertNotIn('Nota promedio de egreso', [cell.value for cell in ws_completados[1]])
+        headers_comp = [cell.value for cell in ws_completados[1]]
+        self.assertIn('Situación académica', headers_comp)
+        self.assertIn('Fecha de respuesta', headers_comp)
+        self.assertIn('Hora de respuesta', headers_comp)
+        self.assertNotIn('Completada en', headers_comp)
+        self.assertNotIn('Nota promedio de egreso', headers_comp)
 
         pendientes = self.client.get(
             reverse('maestro:gestor_encuesta_reporte_pendientes_excel', args=[self.encuesta.pk])
@@ -1650,6 +1803,42 @@ class EgresadoPasswordLoginTests(TestCase):
         self.egresado.refresh_from_db()
         self.assertTrue(check_password(nueva, self.egresado.password))
 
+    def test_egresado_puede_cambiar_password_desde_perfil(self) -> None:
+        self.egresado.set_password(self.password_plana)
+        session = self.client.session
+        session['egresado_id'] = self.egresado.pk
+        session.save()
+
+        perfil = self.client.get(reverse('maestro:egresado_perfil'))
+        self.assertEqual(perfil.status_code, 200)
+        self.assertContains(perfil, reverse('maestro:egresado_cambiar_password'))
+
+        nueva = 'OtraClave456!'
+        mala = self.client.post(
+            reverse('maestro:egresado_cambiar_password'),
+            {
+                'password_actual': 'incorrecta',
+                'password1': nueva,
+                'password2': nueva,
+            },
+        )
+        self.assertEqual(mala.status_code, 200)
+        self.egresado.refresh_from_db()
+        self.assertTrue(self.egresado.check_password(self.password_plana))
+
+        ok = self.client.post(
+            reverse('maestro:egresado_cambiar_password'),
+            {
+                'password_actual': self.password_plana,
+                'password1': nueva,
+                'password2': nueva,
+            },
+        )
+        self.assertEqual(ok.status_code, 302)
+        self.assertEqual(ok.url, reverse('maestro:egresado_perfil'))
+        self.egresado.refresh_from_db()
+        self.assertTrue(self.egresado.check_password(nueva))
+
     def test_restablecer_password_solo_administrador(self) -> None:
         url = reverse('maestro:gestor_egresado_reset_password', args=[self.egresado.pk])
         self.client.force_login(self.gestor)
@@ -1818,6 +2007,14 @@ class EgresadoPasswordLoginTests(TestCase):
         self.assertEqual(t.tipo_posgrado, 'maestria')
 
         self.client.force_login(self.gestor)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+        escuela = get_user_model().objects.create_user(
+            username='escuela_edit_block',
+            password='Escuela123!',
+            es_usuario_escuela=True,
+        )
+        self.client.force_login(escuela)
         self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_export_usuarios_egresados_excel(self) -> None:
@@ -1889,6 +2086,7 @@ class IndicadoresCoberturaTests(TestCase):
         duracion='5 años',
         prom=14.5,
         cred=200,
+        sem_egre=1,
     ):
         return (
             codigo,
@@ -1896,6 +2094,7 @@ class IndicadoresCoberturaTests(TestCase):
             cod_fac,
             cod_eap,
             anio,
+            sem_egre,
             id_niv,
             eap,
             fac,
@@ -1906,13 +2105,37 @@ class IndicadoresCoberturaTests(TestCase):
             cred,
         )
 
-    def _persona_row(self, codigo, dni, paterno='P', materno='M', nombres='N'):
-        return (codigo, dni, paterno, materno, nombres)
+    def _persona_row(
+        self,
+        codigo,
+        dni,
+        paterno='P',
+        materno='M',
+        nombres='N',
+        telefono='',
+        email='',
+        email_unhv='',
+        fech_nac=None,
+    ):
+        return (codigo, dni, paterno, materno, nombres, telefono, email, email_unhv, fech_nac)
 
-    def _mock_cobertura(self, mock_fetch, alumnos, personas=None):
-        """Simula paso 1 (alumnos) + paso 2 (personas)."""
+    def _grado_row(
+        self,
+        codigo,
+        id_grado,
+        fech_exp=None,
+        escuela_corr='',
+        especialidad='',
+        denominacion='',
+        desc_eap='',
+    ):
+        return (codigo, id_grado, fech_exp, escuela_corr, especialidad, denominacion, desc_eap)
+
+    def _mock_cobertura(self, mock_fetch, alumnos, personas=None, grados=None):
+        """Simula paso 1 (alumnos) + paso 2 (personas) + paso 3 (grados)."""
         personas = personas if personas is not None else []
-        mock_fetch.side_effect = [alumnos, personas]
+        grados = grados if grados is not None else []
+        mock_fetch.side_effect = [alumnos, personas, grados]
 
     @patch('maestro.indicadores_cobertura.fetch_all')
     def test_calcula_porcentajes_pregrado_posgrado(self, mock_fetch) -> None:
@@ -1960,7 +2183,7 @@ class IndicadoresCoberturaTests(TestCase):
         self.assertEqual(resumen.posgrado.pct_registrados, 0.0)
         self.assertEqual(resumen.pregrado.registrados_encuestas_ok, 1)
         self.assertEqual(resumen.pregrado.pct_encuestas_ok, 100.0)
-        self.assertEqual(mock_fetch.call_count, 2)
+        self.assertEqual(mock_fetch.call_count, 3)
 
     @patch('maestro.indicadores_cobertura.fetch_all')
     def test_vista_sin_precarga_y_carga_con_filtros(self, mock_fetch) -> None:
@@ -1986,7 +2209,7 @@ class IndicadoresCoberturaTests(TestCase):
         self.assertContains(cargada, 'Total egresados')
         self.assertContains(cargada, '100')
         self.assertTrue(cargada.context['resultado'].cargado)
-        self.assertEqual(mock_fetch.call_count, 2)
+        self.assertEqual(mock_fetch.call_count, 3)
 
     @patch('maestro.indicadores_cobertura.fetch_all')
     def test_consultar_indicadores_filtra_nivel(self, mock_fetch) -> None:
@@ -2009,6 +2232,83 @@ class IndicadoresCoberturaTests(TestCase):
         self.assertIn('Id_Niv_Acad', sql_alumnos)
         self.assertNotIn('Persona', sql_alumnos)
         self.assertIn('Persona', mock_fetch.call_args_list[1][0][0])
+        self.assertIn('grado', mock_fetch.call_args_list[2][0][0].lower())
+
+    @patch('maestro.indicadores_cobertura.fetch_all')
+    def test_consultar_indicadores_enriquece_contacto_y_grados(self, mock_fetch) -> None:
+        from datetime import datetime
+
+        from django.utils import timezone
+
+        from .indicadores_cobertura import FiltrosIndicadores, consultar_indicadores, workbook_indicadores
+
+        self._mock_cobertura(
+            mock_fetch,
+            [self._alumno_row('C1', '1', '01', '21', 2020, '1', 'SISTEMAS', 'Ingeniería')],
+            [
+                self._persona_row(
+                    'C1',
+                    '11111111',
+                    telefono='999111222',
+                    email='ana@test.com',
+                    fech_nac=datetime(1995, 5, 20),
+                )
+            ],
+            [
+                self._grado_row('C1', 1, datetime(2018, 3, 10), desc_eap='SISTEMAS'),
+                self._grado_row('C1', 2, datetime(2019, 7, 1), desc_eap='SISTEMAS'),
+                self._grado_row(
+                    'C1',
+                    3,
+                    datetime(2022, 1, 15),
+                    escuela_corr='MAESTRÍA EN GESTIÓN',
+                    especialidad='GESTIÓN PÚBLICA',
+                ),
+            ],
+        )
+        eg = Egresado.objects.create(dni='11111111', apellido_paterno='REG', codigo='C1')
+        Egresado.objects.filter(pk=eg.pk).update(
+            registrado_en=timezone.make_aware(datetime(2024, 6, 15, 10, 30, 0))
+        )
+        resultado = consultar_indicadores(
+            FiltrosIndicadores(nivel='pregrado', anio_desde=2018, anio_hasta=2025)
+        )
+        fila = resultado.filas[0]
+        self.assertEqual(fila.telefono, '999111222')
+        self.assertEqual(fila.email, 'ana@test.com')
+        self.assertEqual(fila.fecha_nacimiento, '1995-05-20')
+        self.assertEqual(fila.fecha_bachiller, '2018-03-10')
+        self.assertEqual(fila.fecha_titulo, '2019-07-01')
+        self.assertEqual(fila.maestria, 'MAESTRÍA EN GESTIÓN')
+        self.assertEqual(fila.mencion_maestria, 'GESTIÓN PÚBLICA')
+        self.assertEqual(fila.fecha_maestria, '2022-01-15')
+        self.assertEqual(fila.doctorado, '')
+        self.assertEqual(fila.fecha_doctorado, '')
+        self.assertTrue(fila.registrado)
+        self.assertEqual(fila.fecha_registro, '2024-06-15 10:30:00')
+
+        wb = workbook_indicadores(resultado)
+        headers = [c.value for c in wb.active[1]]
+        self.assertIn('Fecha bachiller', headers)
+        self.assertIn('Maestría', headers)
+        self.assertIn('Doctorado', headers)
+        self.assertIn('Teléfono/Celular', headers)
+        self.assertIn('Semestre egreso', headers)
+        self.assertEqual(fila.sem_egreso, 'I')
+        self.assertEqual(headers[-1], 'Fecha y hora de registro')
+        self.assertEqual(wb.active.cell(row=2, column=len(headers)).value, '2024-06-15 10:30:00')
+        idx_sem = headers.index('Semestre egreso') + 1
+        self.assertEqual(wb.active.cell(row=2, column=idx_sem).value, 'I')
+
+    def test_sem_egreso_romano(self) -> None:
+        from .indicadores_cobertura import _sem_egreso_romano
+
+        self.assertEqual(_sem_egreso_romano(1), 'I')
+        self.assertEqual(_sem_egreso_romano('01'), 'I')
+        self.assertEqual(_sem_egreso_romano(2), 'II')
+        self.assertEqual(_sem_egreso_romano('02'), 'II')
+        self.assertEqual(_sem_egreso_romano(None), '')
+        self.assertEqual(_sem_egreso_romano(''), '')
 
 
 class CompletarClavesSqlTrayectoriasTests(TestCase):
@@ -3269,3 +3569,378 @@ class BolsaLaboralReenvioTests(TestCase):
         )
         self.assertEqual(pendientes.status_code, 200)
         self.assertContains(pendientes, '66666666')
+
+
+class LicenciamientoExcelTests(SimpleTestCase):
+    def test_helpers_formato_excel(self) -> None:
+        from datetime import datetime
+
+        from .licenciamiento import (
+            HEADERS,
+            filas_a_workbook,
+            _fmt_fecha,
+            _map_sexo,
+            _periodo,
+        )
+
+        self.assertEqual(len(HEADERS), 17)
+        self.assertEqual(_map_sexo(1), 'MASCULINO')
+        self.assertEqual(_map_sexo(2), 'FEMENINO')
+        self.assertEqual(_periodo(2026, 1), '2026 - I')
+        self.assertEqual(_fmt_fecha(datetime(2026, 7, 24)), '24-07-2026')
+        wb = filas_a_workbook(
+            [
+                {
+                    **{h: '' for h in HEADERS},
+                    'APELLIDO PATERNO': 'PEREZ',
+                    'NOMBRES': 'ANA',
+                    'N° DE DOCUMENTO DE IDENTIDAD': '12345678',
+                }
+            ]
+        )
+        ws = wb.active
+        self.assertEqual([c.value for c in ws[1]], list(HEADERS))
+        self.assertEqual(ws['A2'].value, 'PEREZ')
+
+
+class IndicadoresInstitucionalesTests(TestCase):
+    def setUp(self) -> None:
+        User = get_user_model()
+        self.gestor = User.objects.create_user(
+            username='gestor_ind_inst',
+            password='Gestor123!',
+        )
+        self.escuela = User.objects.create_user(
+            username='escuela_ind_inst',
+            password='Gestor123!',
+            es_usuario_escuela=True,
+        )
+        self.encuesta = Encuesta.objects.create(
+            titulo='Encuesta indicadores test',
+            estado=Encuesta.ESTADO_PUBLICADA,
+            nivel=Encuesta.NIVEL_PREGRADO,
+        )
+        self.pregunta = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            titulo='¿Qué tan satisfecho está con la formación?',
+            tipo=Pregunta.TIPO_SELECCION_UNICA,
+            orden=1,
+            obligatoria=True,
+        )
+        self.op_pos = OpcionPregunta.objects.create(
+            pregunta=self.pregunta, texto='Muy satisfecho', orden=1
+        )
+        self.op_neg = OpcionPregunta.objects.create(
+            pregunta=self.pregunta, texto='Insatisfecho', orden=2
+        )
+        self.op_na = OpcionPregunta.objects.create(
+            pregunta=self.pregunta, texto='No aplica', orden=3
+        )
+        eg1 = Egresado.objects.create(
+            dni='11110001',
+            codigo='EG001',
+            apellido_paterno='A',
+            apellido_materno='B',
+            nombres='Uno',
+            facultad='Ingenieria',
+            escuela='INGENIERÍA DE SISTEMAS',
+            anio_egreso=2020,
+        )
+        eg2 = Egresado.objects.create(
+            dni='11110002',
+            codigo='EG002',
+            apellido_paterno='C',
+            apellido_materno='D',
+            nombres='Dos',
+            facultad='Ingenieria',
+            escuela='INGENIERÍA DE SISTEMAS',
+            anio_egreso=2021,
+        )
+        eg3 = Egresado.objects.create(
+            dni='11110003',
+            codigo='EG003',
+            apellido_paterno='E',
+            apellido_materno='F',
+            nombres='Tres',
+            facultad='Ingenieria',
+            escuela='INGENIERÍA CIVIL',
+            anio_egreso=2020,
+        )
+        for eg, op in ((eg1, self.op_pos), (eg2, self.op_neg), (eg3, self.op_na)):
+            resp = RespuestaEncuesta.objects.create(encuesta=self.encuesta, egresado=eg)
+            RespuestaPregunta.objects.create(
+                respuesta_encuesta=resp,
+                pregunta=self.pregunta,
+                opcion=op,
+            )
+        self.indicador = IndicadorInstitucional.objects.create(
+            codigo='ID20',
+            nombre='Satisfacción formación',
+            tipo=IndicadorInstitucional.TIPO_PORCENTAJE_ENCUESTA,
+            excluir_no_aplica=True,
+        )
+        IndicadorFuenteEncuesta.objects.create(
+            indicador=self.indicador,
+            encuesta=self.encuesta,
+            pregunta=self.pregunta,
+        )
+        self.indicador.opciones_positivas.add(self.op_pos)
+
+    def test_porcentaje_encuesta_excluye_no_aplica(self) -> None:
+        from .indicadores_institucionales import calcular_indicador
+        from .reportes_filtros import ReporteFiltros
+
+        r = calcular_indicador(self.indicador, ReporteFiltros())
+        self.assertEqual(r.denominador, 2)
+        self.assertEqual(r.numerador, 1)
+        self.assertEqual(r.valor, 50.0)
+        self.assertEqual(len(r.desglose), 1)
+
+    def test_sql_tiempo_egreso_titulo_mock(self) -> None:
+        from .indicadores_institucionales import calcular_indicador
+        from .reportes_filtros import ReporteFiltros
+
+        ind = IndicadorInstitucional.objects.create(
+            codigo='ID25',
+            nombre='Tiempo egreso título',
+            tipo=IndicadorInstitucional.TIPO_TIEMPO_EGRESO_TITULO,
+        )
+        alumnos = [
+            {'codigo': 'A1', 'anio_egreso': 2018},
+            {'codigo': 'A2', 'anio_egreso': 2019},
+        ]
+        titulos = {'a1': 2020, 'a2': 2020}
+        with patch(
+            'maestro.indicadores_institucionales._listar_alumnos_anio_egreso',
+            return_value=alumnos,
+        ), patch(
+            'maestro.indicadores_institucionales._fechas_titulo_por_codigo',
+            return_value=titulos,
+        ):
+            r = calcular_indicador(ind, ReporteFiltros())
+        self.assertEqual(r.unidad, 'años')
+        self.assertEqual(r.valor, 1.5)
+        self.assertEqual(r.numerador, 2)
+
+    def test_sql_pct_titulo_2_anios_mock(self) -> None:
+        from .indicadores_institucionales import calcular_indicador
+        from .reportes_filtros import ReporteFiltros
+
+        ind = IndicadorInstitucional.objects.create(
+            codigo='ID28',
+            nombre='Pct título 2 años',
+            tipo=IndicadorInstitucional.TIPO_PCT_TITULO_2_ANIOS,
+        )
+        alumnos = [
+            {'codigo': 'B1', 'anio_egreso': 2018},
+            {'codigo': 'B2', 'anio_egreso': 2018},
+            {'codigo': 'B3', 'anio_egreso': 2018},
+        ]
+        titulos = {'b1': 2019, 'b2': 2021, 'b3': 2022}
+        with patch(
+            'maestro.indicadores_institucionales._listar_alumnos_anio_egreso',
+            return_value=alumnos,
+        ), patch(
+            'maestro.indicadores_institucionales._fechas_titulo_por_codigo',
+            return_value=titulos,
+        ):
+            r = calcular_indicador(ind, ReporteFiltros())
+        # b1 en plazo, b2 en plazo (=+3? 2018+2=2020, 2021 > 2020 fuera), b3 fuera
+        # b2: 2021 <= 2020? No. So only b1
+        self.assertEqual(r.numerador, 1)
+        self.assertEqual(r.denominador, 3)
+        self.assertEqual(r.valor, round(100 / 3, 2))
+
+    def test_lista_y_detalle_gestor(self) -> None:
+        self.client.force_login(self.gestor)
+        lista = self.client.get(reverse('maestro:gestor_indicadores_institucionales'))
+        self.assertEqual(lista.status_code, 200)
+        self.assertContains(lista, 'ID20')
+        detalle = self.client.get(
+            reverse('maestro:gestor_indicador_institucional_detalle', args=[self.indicador.pk])
+        )
+        self.assertEqual(detalle.status_code, 200)
+        self.assertContains(detalle, '50')
+
+    def test_escuela_solo_lectura(self) -> None:
+        self.client.force_login(self.escuela)
+        lista = self.client.get(reverse('maestro:gestor_indicadores_institucionales'))
+        self.assertEqual(lista.status_code, 200)
+        crear = self.client.get(reverse('maestro:gestor_indicador_institucional_crear'))
+        self.assertEqual(crear.status_code, 404)
+        detalle = self.client.get(
+            reverse('maestro:gestor_indicador_institucional_detalle', args=[self.indicador.pk])
+        )
+        self.assertEqual(detalle.status_code, 200)
+
+    def test_tablero_kpi_y_excel(self) -> None:
+        tablero = TableroIndicadores.objects.create(nombre='Tablero test')
+        TableroIndicadorItem.objects.create(
+            tablero=tablero, indicador=self.indicador, orden=1
+        )
+        self.client.force_login(self.gestor)
+        detalle = self.client.get(
+            reverse('maestro:gestor_tablero_indicadores_detalle', args=[tablero.pk])
+        )
+        self.assertEqual(detalle.status_code, 200)
+        self.assertContains(detalle, 'Satisfacción formación')
+        excel = self.client.get(
+            reverse('maestro:gestor_tablero_indicadores_excel', args=[tablero.pk])
+        )
+        self.assertEqual(excel.status_code, 200)
+        self.assertIn(
+            'spreadsheet',
+            excel.get('Content-Type', '') + excel.get('Content-Disposition', ''),
+        )
+
+
+class EncuestasEmpleadorTests(TestCase):
+    def setUp(self) -> None:
+        self.gestor = get_user_model().objects.create_user(
+            username='gestor_emp',
+            password='Gestor123!',
+        )
+        self.encuesta = Encuesta.objects.create(
+            titulo='Satisfaccion empleadores',
+            descripcion='Opinion de contratantes',
+            destino=Encuesta.DESTINO_EMPLEADOR,
+            creado_por=self.gestor,
+            es_obligatoria=False,
+        )
+        self.pregunta_dni = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=1,
+            titulo='DNI del empleador',
+            tipo=Pregunta.TIPO_TEXTO_CORTO,
+            texto_maximo=12,
+            obligatoria=True,
+            es_validador=True,
+        )
+        self.pregunta_nombre = Pregunta.objects.create(
+            encuesta=self.encuesta,
+            orden=2,
+            titulo='Nombres y apellidos',
+            tipo=Pregunta.TIPO_TEXTO_CORTO,
+            texto_maximo=120,
+            obligatoria=True,
+        )
+
+    def test_lista_egresado_no_incluye_empleador(self) -> None:
+        Encuesta.objects.create(
+            titulo='Solo egresados',
+            destino=Encuesta.DESTINO_EGRESADO,
+            creado_por=self.gestor,
+        )
+        self.client.force_login(self.gestor)
+        resp = self.client.get(reverse('maestro:gestor_encuestas_lista'))
+        self.assertEqual(resp.status_code, 200)
+        titulos = [e.titulo for e in resp.context['encuestas']]
+        self.assertIn('Solo egresados', titulos)
+        self.assertNotIn('Satisfaccion empleadores', titulos)
+
+    def test_publicar_genera_token_y_exige_validador(self) -> None:
+        self.client.force_login(self.gestor)
+        Pregunta.objects.filter(pk=self.pregunta_dni.pk).update(es_validador=False)
+        self.client.post(
+            reverse('maestro:gestor_encuesta_empleador_publicar', args=[self.encuesta.pk])
+        )
+        self.encuesta.refresh_from_db()
+        self.assertEqual(self.encuesta.estado, Encuesta.ESTADO_BORRADOR)
+        self.assertIsNone(self.encuesta.enlace_publico_token)
+
+        Pregunta.objects.filter(pk=self.pregunta_dni.pk).update(es_validador=True)
+        resp = self.client.post(
+            reverse('maestro:gestor_encuesta_empleador_publicar', args=[self.encuesta.pk])
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.encuesta.refresh_from_db()
+        self.assertEqual(self.encuesta.estado, Encuesta.ESTADO_PUBLICADA)
+        self.assertIsNotNone(self.encuesta.enlace_publico_token)
+
+    def test_anti_duplicado_dni_y_dni_distinto_ok(self) -> None:
+        self.encuesta.estado = Encuesta.ESTADO_PUBLICADA
+        self.encuesta.save(update_fields=['estado'])
+        self.encuesta.asegurar_enlace_publico()
+        url = reverse(
+            'maestro:empleador_encuesta_responder',
+            kwargs={'token': self.encuesta.enlace_publico_token},
+        )
+        post = {
+            f'pregunta_{self.pregunta_dni.pk}': '01-2345678',
+            f'pregunta_{self.pregunta_nombre.pk}': 'Ana Perez',
+        }
+        r1 = self.client.post(url, post)
+        self.assertEqual(r1.status_code, 200)
+        self.assertContains(r1, 'Gracias')
+        self.assertEqual(
+            RespuestaEncuesta.objects.filter(encuesta=self.encuesta).count(),
+            1,
+        )
+        self.assertEqual(
+            RespuestaEncuesta.objects.get(encuesta=self.encuesta).valor_validador,
+            '012345678',
+        )
+
+        r2 = self.client.post(url, post)
+        self.assertEqual(r2.status_code, 200)
+        self.assertContains(r2, 'Ya registramos una respuesta')
+        self.assertEqual(
+            RespuestaEncuesta.objects.filter(encuesta=self.encuesta).count(),
+            1,
+        )
+
+        post2 = {
+            f'pregunta_{self.pregunta_dni.pk}': '87654321',
+            f'pregunta_{self.pregunta_nombre.pk}': 'Luis Gomez',
+        }
+        r3 = self.client.post(url, post2)
+        self.assertContains(r3, 'Gracias')
+        self.assertEqual(
+            RespuestaEncuesta.objects.filter(encuesta=self.encuesta).count(),
+            2,
+        )
+
+    def test_encuesta_egresado_sigue_exigiendo_egresado(self) -> None:
+        encuesta = Encuesta.objects.create(
+            titulo='Egresado clasica',
+            destino=Encuesta.DESTINO_EGRESADO,
+            estado=Encuesta.ESTADO_PUBLICADA,
+            creado_por=self.gestor,
+        )
+        eg = Egresado.objects.create(
+            dni='11112222',
+            apellido_paterno='Test',
+            nombres='Uno',
+            codigo='C99',
+        )
+        resp = RespuestaEncuesta.objects.create(encuesta=encuesta, egresado=eg)
+        self.assertEqual(resp.egresado_id, eg.pk)
+        self.assertIsNone(resp.valor_validador)
+        self.assertIsNone(encuesta.enlace_publico_token)
+
+    def test_reporte_excel_empleador(self) -> None:
+        self.encuesta.estado = Encuesta.ESTADO_PUBLICADA
+        self.encuesta.save(update_fields=['estado'])
+        self.encuesta.asegurar_enlace_publico()
+        from .encuesta_empleador import validar_y_guardar_respuesta_empleador
+
+        ok, errs = validar_y_guardar_respuesta_empleador(
+            self.encuesta,
+            {
+                f'pregunta_{self.pregunta_dni.pk}': '99998888',
+                f'pregunta_{self.pregunta_nombre.pk}': 'Empresa SA',
+            },
+        )
+        self.assertTrue(ok)
+        self.assertEqual(errs, {})
+        self.client.force_login(self.gestor)
+        excel = self.client.get(
+            reverse('maestro:gestor_encuesta_empleador_reporte_excel', args=[self.encuesta.pk])
+        )
+        self.assertEqual(excel.status_code, 200)
+        self.assertIn('spreadsheet', excel['Content-Type'])
+        reporte = self.client.get(
+            reverse('maestro:gestor_encuesta_empleador_reporte', args=[self.encuesta.pk])
+        )
+        self.assertEqual(reporte.status_code, 200)
+        self.assertContains(reporte, '1 respuesta')

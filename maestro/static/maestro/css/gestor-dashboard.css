@@ -721,6 +721,179 @@ body.gestor-dashboard-body .egresado-empty-state::before {
   box-shadow: 0 10px 22px rgba(15, 118, 110, 0.22);
 }
 
+.indicadores-kpi--den {
+  background: #1d4ed8;
+  box-shadow: 0 10px 22px rgba(29, 78, 216, 0.22);
+}
+
+.indicadores-kpi--muted {
+  background: #64748b;
+  box-shadow: 0 10px 22px rgba(100, 116, 139, 0.22);
+}
+
+.ind-inst-metodologia {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.ind-inst-formula {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: #f1f5f9;
+  border-radius: 10px;
+  border-left: 4px solid #2563eb;
+}
+
+.ind-inst-formula code {
+  font-size: 0.95rem;
+  color: #0f172a;
+  white-space: normal;
+}
+
+.ind-inst-pasos {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.ind-inst-pasos li + li {
+  margin-top: 0.35rem;
+}
+
+.ind-inst-leyenda {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.ind-inst-leyenda__col {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.85rem;
+}
+
+.ind-inst-leyenda__label {
+  margin: 0 0 0.55rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.ind-inst-leyenda__label--pos {
+  color: #166534;
+}
+
+.ind-inst-leyenda__label--neg {
+  color: #991b1b;
+}
+
+.ind-inst-leyenda__label--exc {
+  color: #475569;
+}
+
+.ind-inst-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ind-inst-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ind-inst-chip--pos {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.ind-inst-chip--neg {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.ind-inst-chip--exc {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.ind-inst-fuentes__list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  color: #334155;
+}
+
+.ind-inst-charts {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.ind-inst-chart-panel {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.85rem 1rem 1rem;
+  min-width: 0;
+}
+
+.ind-inst-chart-panel--wide {
+  min-width: 0;
+}
+
+.ind-inst-chart-panel__title {
+  margin: 0 0 0.35rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.ind-inst-chart-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.ind-inst-chart-wrap--dona {
+  height: 200px;
+  max-width: 240px;
+  margin: 0 auto;
+}
+
+.ind-inst-chart-wrap--barras {
+  height: 220px;
+}
+
+.ind-inst-chart-wrap canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100%;
+}
+
+@media (max-width: 980px) {
+  .ind-inst-leyenda,
+  .ind-inst-charts {
+    grid-template-columns: 1fr;
+  }
+
+  .ind-inst-chart-wrap--dona {
+    max-width: 220px;
+    height: 180px;
+  }
+
+  .ind-inst-chart-wrap--barras {
+    height: 200px;
+  }
+}
+
 .indicadores-kpi__label {
   margin: 0;
   font-size: 0.88rem;

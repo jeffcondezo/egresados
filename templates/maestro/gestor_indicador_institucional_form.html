@@ -1,0 +1,87 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · {{ titulo_pagina }}{% endblock %}
+{% block dashboard_heading %}{{ titulo_pagina }}{% endblock %}
+{% block dashboard_subtitle %}Configure el tipo, las fuentes de encuesta y las opciones que cuentan como favorables.{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <form method="post" class="egresado-form" id="form-indicador-institucional" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="egresado-message egresado-message--error">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="egresado-form__grid">
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="{{ form.codigo.id_for_label }}">Código</label>
+                {{ form.codigo }}
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="{{ form.nombre.id_for_label }}">Nombre</label>
+                {{ form.nombre }}
+                {% if form.nombre.errors %}<span class="egresado-form__hint">{{ form.nombre.errors.0 }}</span>{% endif %}
+            </div>
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="egresado-form__label" for="{{ form.descripcion.id_for_label }}">Descripción</label>
+                {{ form.descripcion }}
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label" for="{{ form.tipo.id_for_label }}">Tipo</label>
+                {{ form.tipo }}
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label">{{ form.activo }} Activo</label>
+            </div>
+            <div class="egresado-form__field" id="campo-excluir-na">
+                <label class="egresado-form__label">{{ form.excluir_no_aplica }} Excluir «No aplica»</label>
+            </div>
+        </div>
+
+        <div id="bloque-fuentes-encuesta">
+            <h3 class="egresado-card__title" style="margin-top:1.5rem;">Fuentes de encuesta</h3>
+            <p class="egresado-card__text">Una o más preguntas. Las respuestas se unen en un solo porcentaje.</p>
+            {{ formset.management_form }}
+            <div id="fuentes-formset">
+                {% for f in formset %}
+                <div class="egresado-card indicador-fuente-row" data-fuente-form>
+                    {% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+                    {% if f.DELETE %}<label>{{ f.DELETE }} Eliminar</label>{% endif %}
+                    <div class="egresado-form__grid">
+                        <div class="egresado-form__field">
+                            <label class="egresado-form__label">Encuesta</label>
+                            {{ f.encuesta }}
+                        </div>
+                        <div class="egresado-form__field">
+                            <label class="egresado-form__label">Pregunta</label>
+                            {{ f.pregunta }}
+                        </div>
+                        <div
+                            class="egresado-form__field egresado-form__field--wide filas-matriz-wrap"
+                            data-name="{{ f.filas_matriz.html_name }}"
+                        >
+                            <label class="egresado-form__label">Filas de matriz (opcional)</label>
+                            {{ f.filas_matriz }}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div id="bloque-opciones-positivas" style="margin-top:1.5rem;">
+            <h3 class="egresado-card__title">Opciones positivas</h3>
+            <p class="egresado-card__text">Marque qué respuestas cuentan como satisfactorias / favorables.</p>
+            <div id="opciones-positivas-box">
+                {{ form.opciones_positivas }}
+            </div>
+        </div>
+
+        <div class="egresado-form__actions" style="margin-top:1.5rem;">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicadores_institucionales' %}">Cancelar</a>
+        </div>
+    </form>
+</section>
+<script id="catalogo-encuestas-indicador" type="application/json">{{ catalogo_encuestas_json|safe }}</script>
+<script src="{% static 'maestro/js/indicador-institucional-form.js' %}"></script>
+{% endblock %}

@@ -26,6 +26,19 @@
     display: inline;
 }
 
+.encuesta-pregunta-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    justify-content: flex-end;
+}
+
+.encuesta-pregunta-acciones .egresado-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .encuesta-publish-actions {
     margin-top: 1.25rem;
     padding-top: 1.25rem;
@@ -422,6 +435,19 @@
 .encuesta-matriz__sel {
     color: #0d9488;
     font-size: 1.1rem;
+}
+
+.reporte-chart-wrap {
+    width: 100%;
+    margin: 0 0 0.5rem 0;
+}
+
+.reporte-chart-wrap--tall {
+    min-height: 22rem;
+}
+
+.reporte-chart-wrap--tall .reporte-chart {
+    min-height: 22rem;
 }
 
 .reporte-chart {

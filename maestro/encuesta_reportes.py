@@ -3,9 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from django.db.models import Count, Min, Max, QuerySet
+from django.utils import timezone
 
 from .models import (
     Encuesta,
@@ -18,6 +19,14 @@ from .models import (
     RespuestaPreguntaCurso,
     RespuestaPreguntaOpcion,
 )
+
+
+def partes_fecha_hora_respuesta(value: Optional[datetime]) -> Tuple[str, str]:
+    """Separa completada_en en (fecha YYYY-MM-DD, hora HH:MM:SS) zona local."""
+    if value is None:
+        return '', ''
+    dt = timezone.localtime(value) if timezone.is_aware(value) else value
+    return dt.strftime('%Y-%m-%d'), dt.strftime('%H:%M:%S')
 
 
 @dataclass(frozen=True)
@@ -55,7 +64,7 @@ def _respuestas_base(
     respuestas_qs: Optional[QuerySet[RespuestaEncuesta]] = None,
 ) -> QuerySet[RespuestaEncuesta]:
     qs = respuestas_qs if respuestas_qs is not None else RespuestaEncuesta.objects.filter(encuesta=encuesta)
-    return qs.select_related('egresado')
+    return qs.select_related('egresado')  # egresado puede ser null (empleadores)
 
 
 def resultados_por_pregunta(
@@ -317,14 +326,19 @@ def export_rows_por_respuesta(
     filas: List[dict] = []
     for re in respuestas:
         eg = re.egresado
+        fecha_resp, hora_resp = partes_fecha_hora_respuesta(re.completada_en)
         base = {
             'respuesta_id': re.pk,
             'completada_en': re.completada_en,
-            'dni': eg.dni,
-            'apellido_paterno': eg.apellido_paterno,
-            'apellido_materno': eg.apellido_materno,
-            'nombres': eg.nombres,
-            'escuela': eg.escuela,
+            'fecha_respuesta': fecha_resp,
+            'hora_respuesta': hora_resp,
+            'dni': (eg.dni if eg else '') or (re.valor_validador or ''),
+            'codigo': (eg.codigo if eg else '') or '',
+            'apellido_paterno': (eg.apellido_paterno if eg else '') or '',
+            'apellido_materno': (eg.apellido_materno if eg else '') or '',
+            'nombres': (eg.nombres if eg else '') or '',
+            'escuela': (eg.escuela if eg else '') or '',
+            'validador': re.valor_validador or '',
         }
         for p in preguntas:
             key = (re.pk, p.pk)

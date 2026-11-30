@@ -1,0 +1,117 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ encuesta.titulo }} · UNHEVAL</title>
+    <link rel="stylesheet" href="{% static 'maestro/css/egresado-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+</head>
+<body class="egresado-public">
+<main class="egresado-dashboard" style="max-width: 920px; margin: 2rem auto; padding: 0 1rem;">
+    <header style="margin-bottom: 1.5rem;">
+        <p class="egresado-hero__eyebrow">Encuesta para empleadores · UNHEVAL</p>
+        <h1 class="egresado-card__title" style="font-size: 1.75rem;">{{ encuesta.titulo }}</h1>
+        {% if encuesta.descripcion %}
+        <p class="egresado-card__text">{{ encuesta.descripcion }}</p>
+        {% endif %}
+        <p class="egresado-card__text">Complete las preguntas obligatorias. El campo marcado como identificador (p. ej. DNI) solo puede usarse una vez.</p>
+    </header>
+
+    {% if errores.form %}
+    <div class="egresado-message egresado-message--error">{{ errores.form }}</div>
+    {% endif %}
+
+    {% if preguntas_items %}
+    <form method="post" class="encuesta-respuesta-form" novalidate>
+        {% csrf_token %}
+        <section class="egresado-grid">
+            {% for item in preguntas_items %}
+            {% with pregunta=item.pregunta %}
+            <article class="egresado-card egresado-card--wide encuesta-preview-card encuesta-respuesta-card{% if item.error %} encuesta-respuesta-card--error{% endif %}{% if pregunta.pk in preguntas_condicionales_ids %} encuesta-respuesta-card--oculta{% endif %}" data-pregunta-id="{{ pregunta.pk }}"{% if pregunta.pk in preguntas_condicionales_ids %} hidden{% endif %}>
+                <div class="egresado-card__header">
+                    <div>
+                        <p class="egresado-hero__eyebrow">Pregunta {{ pregunta.orden }}{% if pregunta.es_validador %} · Identificador{% endif %}</p>
+                        <h3 class="egresado-card__title">{{ pregunta.titulo }}{% if pregunta.obligatoria %} <span class="encuesta-required">*</span>{% endif %}</h3>
+                    </div>
+                </div>
+                <div class="encuesta-preview-field">
+                    {% if pregunta.tipo == 'seleccion_unica' %}
+                    <select class="egresado-form__select encuesta-disparador-select" name="pregunta_{{ pregunta.pk }}" id="pregunta_{{ pregunta.pk }}">
+                        <option value="">Seleccione una opción</option>
+                        {% for opcion in pregunta.opciones.all %}
+                        <option value="{{ opcion.pk }}" {% if item.post_valor == opcion.pk|stringformat:"s" %}selected{% endif %}>{{ opcion.texto }}</option>
+                        {% endfor %}
+                    </select>
+                    {% elif pregunta.tipo == 'seleccion_multiple' %}
+                    <div class="encuesta-preview-checkboxes">
+                        {% for opcion in pregunta.opciones.all %}
+                        <label class="encuesta-preview-check">
+                            <input type="checkbox" name="pregunta_{{ pregunta.pk }}_{{ opcion.pk }}" value="1" {% if opcion.pk in item.post_check_ids %}checked{% endif %}>
+                            {{ opcion.texto }}
+                        </label>
+                        {% empty %}
+                        <p class="egresado-card__text">Sin opciones.</p>
+                        {% endfor %}
+                    </div>
+                    {% elif pregunta.tipo == 'texto_largo' %}
+                    <textarea class="egresado-form__textarea" name="pregunta_{{ pregunta.pk }}" rows="4">{{ item.post_valor }}</textarea>
+                    {% elif pregunta.tipo == 'texto_corto' %}
+                    <input class="egresado-form__input" type="text" name="pregunta_{{ pregunta.pk }}" maxlength="{{ pregunta.texto_maximo }}" value="{{ item.post_valor }}">
+                    {% elif pregunta.tipo == 'entero' %}
+                    <input class="egresado-form__input" type="number" step="1" name="pregunta_{{ pregunta.pk }}" value="{{ item.post_valor }}">
+                    {% elif pregunta.tipo == 'decimal' %}
+                    <input class="egresado-form__input" type="number" step="any" name="pregunta_{{ pregunta.pk }}" value="{{ item.post_valor }}">
+                    {% elif pregunta.tipo == 'matriz_seleccion' %}
+                    {% with columnas=pregunta.opciones.all %}
+                    {% if columnas and item.matriz_filas %}
+                    <div class="encuesta-matriz-wrap">
+                        <table class="encuesta-matriz">
+                            <thead>
+                                <tr>
+                                    <th scope="col"></th>
+                                    {% for col in columnas %}<th scope="col">{{ col.texto }}</th>{% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for mf in item.matriz_filas %}
+                                <tr>
+                                    <th scope="row" class="encuesta-matriz__fila">{{ mf.fila.texto }}</th>
+                                    {% for col in columnas %}
+                                    <td>
+                                        <input type="radio" name="matriz_{{ mf.fila.pk }}" value="{{ col.pk }}" {% if mf.opcion_id == col.pk %}checked{% endif %} aria-label="{{ mf.fila.texto }} — {{ col.texto }}">
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="egresado-card__text">Matriz no configurada.</p>
+                    {% endif %}
+                    {% endwith %}
+                    {% endif %}
+                    {% if item.error %}<div class="egresado-form__error">{{ item.error }}</div>{% endif %}
+                </div>
+            </article>
+            {% endwith %}
+            {% endfor %}
+        </section>
+        <div class="egresado-form__actions encuesta-respuesta-actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary" onclick="return confirm('¿Enviar sus respuestas? No podrá modificarlas después.');">
+                Enviar encuesta
+            </button>
+        </div>
+    </form>
+    {{ reglas_json|json_script:"reglas-visibilidad-data" }}
+    <script src="{% static 'maestro/js/encuesta-respuesta-condicional.js' %}?v=3"></script>
+    {% else %}
+    <section class="egresado-card egresado-card--wide">
+        <p class="egresado-empty-state__text">Esta encuesta no tiene preguntas.</p>
+    </section>
+    {% endif %}
+</main>
+</body>
+</html>

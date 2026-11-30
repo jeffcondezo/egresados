@@ -1,0 +1,108 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% load static %}
+{% block dashboard_title %}Gestores · Editar encuesta empleadores{% endblock %}
+{% block dashboard_heading %}{{ encuesta.titulo }}{% endblock %}
+{% block dashboard_subtitle %}Edite los datos y administre las preguntas. Debe marcar una pregunta como validador (p. ej. DNI).{% endblock %}
+{% block dashboard_breadcrumb %}
+<nav class="gestor-breadcrumb" aria-label="Ruta de navegación">
+    <a href="{% url 'maestro:gestor_encuestas_empleador_lista' %}">Encuestas empleadores</a>
+    <span class="gestor-breadcrumb__sep">/</span>
+    <span>{{ encuesta.titulo }}</span>
+</nav>
+{% endblock %}
+{% block dashboard_content %}
+<link rel="stylesheet" href="{% static 'maestro/css/encuesta-gestor.css' %}">
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Datos de la encuesta</h3>
+            <p class="egresado-card__text">
+                Estado:
+                <span class="encuesta-badge encuesta-badge--{{ encuesta.estado }}">{{ encuesta.get_estado_display }}</span>
+            </p>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_empleador_detalle' encuesta.pk %}">Vista previa</a>
+            {% if puede_publicarse and not user.acceso_restringido_escuela %}
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_encuesta_empleador_publicar' encuesta.pk %}">Publicar</a>
+            {% endif %}
+        </div>
+    </div>
+    <form method="post" class="egresado-form" novalidate>
+        {% csrf_token %}
+        <div class="egresado-form__grid">
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="egresado-form__label" for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
+                {{ form.titulo }}
+                {% if form.titulo.errors %}<div class="egresado-form__error">{{ form.titulo.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="egresado-form__label" for="{{ form.descripcion.id_for_label }}">{{ form.descripcion.label }}</label>
+                {{ form.descripcion }}
+                {% if form.descripcion.errors %}<div class="egresado-form__error">{{ form.descripcion.errors.0 }}</div>{% endif %}
+            </div>
+        </div>
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar datos</button>
+        </div>
+    </form>
+</section>
+
+<section class="egresado-card egresado-card--wide">
+    <div class="egresado-card__header">
+        <div>
+            <h3 class="egresado-card__title">Preguntas</h3>
+            <p class="egresado-card__text">{{ preguntas|length }} pregunta{{ preguntas|length|pluralize }}. Marque una como validador único.</p>
+        </div>
+        <div class="egresado-actions">
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_encuesta_empleador_reglas' encuesta.pk %}">Lógica condicional</a>
+            <a class="egresado-btn egresado-btn--primary" href="{% url 'maestro:gestor_pregunta_empleador_crear' encuesta.pk %}">Agregar pregunta</a>
+        </div>
+    </div>
+    {% if preguntas %}
+    <div class="egresado-table-wrap">
+        <table class="egresado-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Pregunta</th>
+                    <th>Tipo</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pregunta in preguntas %}
+                <tr>
+                    <td>{{ pregunta.orden }}</td>
+                    <td>
+                        {{ pregunta.titulo }}
+                        {% if pregunta.es_validador %}
+                        <span class="encuesta-badge encuesta-badge--completada">Validador</span>
+                        {% endif %}
+                        {% if pregunta.obligatoria %}
+                        <span class="encuesta-required">*</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ pregunta.get_tipo_display }}</td>
+                    <td>
+                        <form method="post" action="{% url 'maestro:gestor_pregunta_empleador_mover' encuesta.pk pregunta.pk %}" class="encuesta-inline-form">
+                            {% csrf_token %}
+                            <button type="submit" name="direccion" value="arriba" class="egresado-btn egresado-btn--ghost egresado-btn--sm" title="Subir">↑</button>
+                            <button type="submit" name="direccion" value="abajo" class="egresado-btn egresado-btn--ghost egresado-btn--sm" title="Bajar">↓</button>
+                        </form>
+                        <a class="egresado-btn egresado-btn--ghost egresado-btn--sm" href="{% url 'maestro:gestor_pregunta_empleador_editar' encuesta.pk pregunta.pk %}">Editar</a>
+                        <form method="post" action="{% url 'maestro:gestor_pregunta_empleador_eliminar' encuesta.pk pregunta.pk %}" class="encuesta-inline-form" onsubmit="return confirm('¿Eliminar esta pregunta?');">
+                            {% csrf_token %}
+                            <button type="submit" class="egresado-btn egresado-btn--ghost egresado-btn--sm egresado-btn--danger">Eliminar</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="egresado-card__text">Aún no hay preguntas.</p>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,22 @@
+<section class="indicadores-kpis">
+    <article class="indicadores-kpi">
+        <p class="indicadores-kpi__label">Egresados elegibles</p>
+        <p class="indicadores-kpi__value">{{ asistencia.total_elegibles }}</p>
+        <p class="indicadores-kpi__hint">Según audiencia de la encuesta y filtros</p>
+    </article>
+    <article class="indicadores-kpi">
+        <p class="indicadores-kpi__label">Encuestas respondidas</p>
+        <p class="indicadores-kpi__value">{{ asistencia.total_completados }}</p>
+        <p class="indicadores-kpi__hint">Completadas (sin reenvío pendiente)</p>
+    </article>
+    <article class="indicadores-kpi">
+        <p class="indicadores-kpi__label">Porcentaje de avance</p>
+        <p class="indicadores-kpi__value">{{ asistencia.porcentaje_avance }}%</p>
+        <p class="indicadores-kpi__hint">Respondidas / elegibles</p>
+    </article>
+    <article class="indicadores-kpi indicadores-kpi--alt">
+        <p class="indicadores-kpi__label">Pendientes</p>
+        <p class="indicadores-kpi__value">{{ asistencia.total_pendientes }}</p>
+        <p class="indicadores-kpi__hint">Aún no responden o con reenvío activo</p>
+    </article>
+</section>

@@ -1,0 +1,40 @@
+{% extends "maestro/gestor_dashboard_base.html" %}
+{% block dashboard_title %}{{ titulo_pagina }}{% endblock %}
+{% block dashboard_heading %}{{ titulo_pagina }}{% endblock %}
+{% block dashboard_content %}
+<section class="egresado-card egresado-card--wide">
+    <form method="post" class="egresado-form" novalidate>
+        {% csrf_token %}
+        <div class="egresado-form__grid">
+            <div class="egresado-form__field">
+                <label class="egresado-form__label">Nombre</label>
+                {{ form.nombre }}
+            </div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label">{{ form.activo }} Activo</label>
+            </div>
+            <div class="egresado-form__field egresado-form__field--wide">
+                <label class="egresado-form__label">Descripción</label>
+                {{ form.descripcion }}
+            </div>
+        </div>
+        <h3 class="egresado-card__title" style="margin-top:1.5rem;">Indicadores del tablero</h3>
+        {{ formset.management_form }}
+        {% for f in formset %}
+        <div class="egresado-form__grid" style="margin-bottom:0.75rem;">
+            {% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+            <div class="egresado-form__field">{{ f.indicador }}</div>
+            <div class="egresado-form__field">
+                <label class="egresado-form__label">Orden</label>
+                {{ f.orden }}
+            </div>
+            {% if f.DELETE %}<div class="egresado-form__field"><label>{{ f.DELETE }} Eliminar</label></div>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="egresado-form__actions">
+            <button type="submit" class="egresado-btn egresado-btn--primary">Guardar</button>
+            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_indicadores_institucionales' %}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

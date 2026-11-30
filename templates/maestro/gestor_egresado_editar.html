@@ -13,13 +13,16 @@
             </p>
         </div>
         <div>
+            {% if puede_reset_password %}
             <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresado_reset_password' egresado.pk %}">Restablecer contraseña</a>
-            <a class="egresado-btn egresado-btn--ghost" href="{% url 'maestro:gestor_egresados_usuarios' %}">Volver al listado</a>
+            {% endif %}
+            <a class="egresado-btn egresado-btn--ghost" href="{{ volver_url }}">Volver</a>
         </div>
     </div>
 
     <form method="post" class="egresado-form" novalidate>
         {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         {% if form.non_field_errors %}
         <div class="egresado-form__errors">{{ form.non_field_errors }}</div>
         {% endif %}

@@ -53,6 +53,7 @@ TBL_SITUA_ALUM = 'Situa_Alum'
 TBL_ESCUELA = 'Escuela'
 TBL_FACULTAD = 'Facultad'
 TBL_CURSO_ALUMNO = 'curso_alumno'         # vista en local
+TBL_GRADO = 'grado'                      # grados/títulos (importar_grado_sqlserver.py)
 
 # --- PRODUCCIÓN — comentar bloque LOCAL y descomentar/ajustar esto ---
 # SQLSERVER_SCHEMA = 'dbo'
@@ -62,6 +63,47 @@ TBL_CURSO_ALUMNO = 'curso_alumno'         # vista en local
 # TBL_ESCUELA = 'Escuela'
 # TBL_FACULTAD = 'Facultad'
 # TBL_CURSO_ALUMNO = 'curso_alumno'
+# TBL_GRADO = 'grado'
+
+# ---------------------------------------------------------------------------
+# Leyenda Id_Grado (tabla grado)
+# En SQL puede venir como 1, '1', '01', etc. Usar normalizar_id_grado().
+# ---------------------------------------------------------------------------
+ID_GRADO_SIN_ESTUDIOS = '00'
+ID_GRADO_BACHILLER = '01'
+ID_GRADO_TITULO = '02'
+ID_GRADO_MAESTRIA = '03'
+ID_GRADO_DOCTORADO = '04'
+ID_GRADO_POST_DOCTORADO = '05'
+ID_GRADO_SEGUNDA_ESPECIALIDAD = '06'
+
+DESC_GRADO_POR_ID: dict[str, str] = {
+    ID_GRADO_SIN_ESTUDIOS: 'SIN ESTUDIOS',
+    ID_GRADO_BACHILLER: 'BACHILLER',
+    ID_GRADO_TITULO: 'TITULO',
+    ID_GRADO_MAESTRIA: 'MAESTRIA',
+    ID_GRADO_DOCTORADO: 'DOCTORADO',
+    ID_GRADO_POST_DOCTORADO: 'POST DOCTORADO',
+    ID_GRADO_SEGUNDA_ESPECIALIDAD: 'SEGUNDA ESPECIALIDAD',
+}
+
+
+def normalizar_id_grado(value: Any) -> str:
+    """Normaliza Id_Grado a 2 dígitos ('1'/'01'/1 -> '01')."""
+    if value is None:
+        return ''
+    texto = str(value).strip()
+    if not texto or texto.upper() == 'NULL':
+        return ''
+    try:
+        return f'{int(float(texto)):02d}'
+    except (TypeError, ValueError):
+        return texto.zfill(2) if texto.isdigit() else texto
+
+
+def desc_grado(value: Any) -> str:
+    """Devuelve la descripción de Id_Grado o cadena vacía si no hay match."""
+    return DESC_GRADO_POR_ID.get(normalizar_id_grado(value), '')
 
 
 def sql_object(name: str, schema: Optional[str] = None) -> str:
